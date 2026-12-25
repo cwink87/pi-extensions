@@ -19,6 +19,13 @@ Use `.ts` extensions on relative imports so Node and Pi resolve them consistentl
 
 Use `node:assert/strict` and fakes for `ExtensionAPI`/`ExtensionContext` in unit tests. Use `tests/smoke/` for deterministic real-Pi RPC coverage when the extension affects loading, commands, notifications, or session state.
 
+For tools, make the agent-facing contract explicit:
+
+- Write a clear `description` and parameter descriptions.
+- Add a `promptSnippet` for the system prompt `<tools>` section.
+- Add `promptGuidelines` that each name the tool and say when to use or avoid it, plus any required ID lookup steps.
+- Add or update model-driven eval scenarios in `tests/eval/` and verify them with `npm run eval`.
+
 ## 3. Register the extension
 
 Add the entry point to `package.json`:
@@ -49,8 +56,11 @@ Run:
 ```bash
 npm run check
 npm run smoke
+npm run eval
 ```
 
 `npm run smoke` is required when the change affects real Pi loading, command registration, `/todos`-style notifications, or session reconstruction. Update the smoke tests first if their expected behavior changes.
+
+`npm run eval` drives a real configured model and checks that it calls the tool at the right times with correct parameters. It writes reports to `.eval/latest.json` and `.eval/latest.md` with prompts, assertions, actual tool calls/results, final todo state, assistant text, usage, tool metadata, and git revision/dirty state. Review failures and raw traces, then improve the tool metadata or implementation and rerun. Use `--scenario <name>` for focused iterations; the model and thinking level default to your configured Pi settings and can be overridden with `--model`/`PI_EVAL_MODEL` and `--thinking`/`PI_EVAL_THINKING`.
 
 Do not add CI workflows. Commit with Tim Pope's style described in `AGENTS.md`.

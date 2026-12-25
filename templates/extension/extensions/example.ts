@@ -11,6 +11,10 @@ export default function (pi: ExtensionAPI) {
 		name: "example_greet",
 		label: "Example Greet",
 		description: "Example tool from the extension template",
+		promptSnippet: "Greet a name using the example extension tool",
+		promptGuidelines: [
+			"Use example_greet when the user asks for an example greeting from the template extension.",
+		],
 		parameters: GreetParams,
 
 		async execute(_toolCallId, params) {

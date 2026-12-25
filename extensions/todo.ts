@@ -12,8 +12,10 @@ import {
 
 const TodoParams = Type.Object({
 	action: StringEnum(["list", "add", "toggle", "clear"] as const),
-	text: Type.Optional(Type.String({ description: "Todo text (for add)" })),
-	id: Type.Optional(Type.Number({ description: "Todo ID (for toggle)" })),
+	text: Type.Optional(
+		Type.String({ description: "Todo text (required for add); surrounding whitespace is trimmed" }),
+	),
+	id: Type.Optional(Type.Number({ description: "Todo ID (required for toggle); call list to find IDs" })),
 });
 
 export default function (pi: ExtensionAPI) {
@@ -29,7 +31,14 @@ export default function (pi: ExtensionAPI) {
 	pi.registerTool({
 		name: "todo",
 		label: "Todo",
-		description: "Manage a todo list. Actions: list, add (text), toggle (id), clear",
+		description:
+			"Manage the session todo list. Use this for todo/task-list requests instead of files. Actions: list, add (text), toggle (id), clear.",
+		promptSnippet: "Manage the session todo list: list, add (text), toggle (id), or clear items",
+		promptGuidelines: [
+			"Use the todo tool for requests to add, list, complete, uncomplete, or clear items in the user's todo or task list.",
+			'Use the todo tool with action "list" to find item IDs before calling toggle when an item ID is not already known.',
+			"Do not use the todo tool for unrelated questions or tasks, and do not store the user's todo list in files when the todo tool can handle the request.",
+		],
 		parameters: TodoParams,
 
 		async execute(_toolCallId, params) {

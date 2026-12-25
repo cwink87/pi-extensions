@@ -2,6 +2,17 @@
 
 All notable changes to this package are documented here. Version headings use the format Pi reads for package update notes.
 
+## [0.1.1] - 2026-12-25
+
+### Added
+
+- Added `promptSnippet` and `promptGuidelines` to the `todo` tool so agents know when to use it and when to list items before toggling by ID.
+- Added `npm run eval`, a model-driven usability evaluation that writes JSON and Markdown reports with checks, raw tool calls, final state, usage, and tool metadata for agent review.
+
+### Changed
+
+- Clarified the `todo` tool and parameter descriptions so agents use the tool instead of file-based workarounds for todo requests.
+
 ## [0.1.0] - 2026-12-25
 
 ### Added

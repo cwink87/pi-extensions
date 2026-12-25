@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { PiRpc } from "./pi-rpc.ts";
+import { installPackage, PiRpc } from "./pi-rpc.ts";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const extensionPath = join(repoRoot, "extensions", "todo.ts");
@@ -41,14 +40,9 @@ test("loads the extension and shows an empty todo list", { timeout: TEST_TIMEOUT
 
 test("loads the extension through a package install", { timeout: TEST_TIMEOUT_MS }, async () => {
 	const agentDir = mkdtempSync(join(tmpdir(), "pi-extensions-smoke-install-"));
-	const piBin = process.env.PI_BIN ?? "pi";
 
 	try {
-		execFileSync(piBin, ["--agent-dir", agentDir, "install", repoRoot], {
-			cwd: repoRoot,
-			stdio: "pipe",
-			encoding: "utf8",
-		});
+		installPackage(agentDir, repoRoot, repoRoot);
 
 		const rpc = new PiRpc({ cwd: repoRoot, agentDir, timeoutMs: RPC_TIMEOUT_MS });
 		try {

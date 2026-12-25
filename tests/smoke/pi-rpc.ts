@@ -1,9 +1,9 @@
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-type JsonRecord = Record<string, unknown>;
+export type RpcRecord = Record<string, unknown>;
 
 export interface PiRpcOptions {
 	extensionPath?: string;
@@ -11,6 +11,24 @@ export interface PiRpcOptions {
 	cwd: string;
 	sessionFile?: string;
 	timeoutMs?: number;
+	offline?: boolean;
+	model?: string;
+	thinkingLevel?: string;
+	noBuiltinTools?: boolean;
+	noMcp?: boolean;
+	env?: NodeJS.ProcessEnv;
+	onRecord?: (record: RpcRecord) => void;
+}
+
+export function installPackage(agentDir: string, source: string, cwd: string): void {
+	const result = spawnSync(process.env.PI_BIN ?? "pi", ["--agent-dir", agentDir, "install", source], {
+		cwd,
+		encoding: "utf8",
+	});
+	if (result.status !== 0) {
+		const details = result.error?.message ?? result.stderr?.trim() ?? result.stdout?.trim() ?? "unknown error";
+		throw new Error(`pi install failed (status=${result.status ?? "null"}): ${details}`);
+	}
 }
 
 export interface RpcResponse {
@@ -18,7 +36,7 @@ export interface RpcResponse {
 	command: string;
 	success: boolean;
 	error?: string;
-	data?: JsonRecord;
+	data?: RpcRecord;
 }
 
 export interface RpcNotification {
@@ -44,6 +62,7 @@ export class PiRpc {
 	private readonly timeoutMs: number;
 	private readonly tempDir: string | undefined;
 	private readonly agentDir: string;
+	private readonly onRecord: ((record: RpcRecord) => void) | undefined;
 	private readonly exitPromise: Promise<void>;
 	private readonly pending = new Map<string, PendingRequest>();
 	private readonly notificationWaiters: NotificationWaiter[] = [];
@@ -56,6 +75,7 @@ export class PiRpc {
 
 	constructor(options: PiRpcOptions) {
 		this.timeoutMs = options.timeoutMs ?? 15_000;
+		this.onRecord = options.onRecord;
 		if (options.agentDir !== undefined) {
 			this.tempDir = undefined;
 			this.agentDir = options.agentDir;
@@ -67,7 +87,6 @@ export class PiRpc {
 		const args = [
 			"--mode",
 			"rpc",
-			"--offline",
 			"--agent-dir",
 			this.agentDir,
 			"--no-skills",
@@ -75,6 +94,21 @@ export class PiRpc {
 			"--no-themes",
 			"--no-context-files",
 		];
+		if (options.offline ?? true) {
+			args.push("--offline");
+		}
+		if (options.model !== undefined) {
+			args.push("--model", options.model);
+		}
+		if (options.thinkingLevel !== undefined) {
+			args.push("--thinking", options.thinkingLevel);
+		}
+		if (options.noBuiltinTools) {
+			args.push("--no-builtin-tools");
+		}
+		if (options.noMcp) {
+			args.push("--no-mcp");
+		}
 		if (options.extensionPath !== undefined) {
 			args.push("--no-extensions", "-e", options.extensionPath);
 		}
@@ -86,6 +120,7 @@ export class PiRpc {
 
 		this.child = spawn(process.env.PI_BIN ?? "pi", args, {
 			cwd: options.cwd,
+			env: options.env,
 			stdio: ["pipe", "pipe", "pipe"],
 		});
 		this.child.stdin.on("error", () => {});
@@ -131,7 +166,11 @@ export class PiRpc {
 		return this.notifications.length;
 	}
 
-	request(command: JsonRecord): Promise<RpcResponse> {
+	get stderrText(): string {
+		return this.stderr;
+	}
+
+	request(command: RpcRecord): Promise<RpcResponse> {
 		if (this.exited) {
 			return Promise.reject(new Error(`pi is not running\n${this.diagnostics()}`));
 		}
@@ -224,19 +263,21 @@ export class PiRpc {
 	}
 
 	private handleLine(line: string): void {
-		let record: JsonRecord;
+		let record: RpcRecord;
 		try {
 			const parsed: unknown = JSON.parse(line);
 			if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
 				throw new Error("expected a JSON object");
 			}
-			record = parsed as JsonRecord;
+			record = parsed as RpcRecord;
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
 			this.protocolError = new Error(message);
 			this.failAll(new Error(`Malformed RPC record from pi (${message}): ${line}`));
 			return;
 		}
+
+		this.onRecord?.(record);
 
 		if (record.type === "response" && typeof record.id === "string") {
 			const pending = this.pending.get(record.id);

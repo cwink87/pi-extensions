@@ -50,6 +50,18 @@ npm run smoke
 
 They require `pi` on `PATH` (or set `PI_BIN` to the binary path) and verify extension loading, local package-install discovery, `/todos` notifications, and session-branch reconstruction.
 
+### Agent usability eval
+
+The separate model-driven eval checks whether the model calls `todo` for the right requests, uses the right actions and parameters, avoids unrelated tools for todo requests, and leaves the correct final state:
+
+```bash
+npm run eval
+# or focus on one scenario:
+npm run eval -- --scenario toggle-by-text
+```
+
+It defaults to your configured Pi model and thinking level (override with `--model`/`PI_EVAL_MODEL` and `--thinking`/`PI_EVAL_THINKING`) and writes agent-reviewable reports to `.eval/latest.json` and `.eval/latest.md`. Each report includes the prompts, expected checks, actual tool calls and arguments, tool results, final `/todos` state, assistant text, token usage, tool metadata, and git revision/dirty state. The eval makes paid model calls and is not part of `npm run check` or `npm run smoke`.
+
 To add a new extension, start from `templates/extension/` and follow [docs/adding-extensions.md](docs/adding-extensions.md).
 
 See [AGENTS.md](AGENTS.md) for the workflow conventions used by AI coding agents working in this repository.

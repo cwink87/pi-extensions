@@ -5,6 +5,9 @@ import registerTodoExtension from "../extensions/todo.ts";
 
 type ToolDefinition = {
 	name: string;
+	description?: string;
+	promptSnippet?: string;
+	promptGuidelines?: string[];
 	execute: (
 		toolCallId: string,
 		params: { action: string; text?: string; id?: number },
@@ -58,6 +61,20 @@ describe("todo extension", () => {
 		const { tools, commands } = setup();
 		assert.ok(tools.has("todo"));
 		assert.ok(commands.has("todos"));
+	});
+
+	it("provides prompt metadata for agents", () => {
+		const { tools } = setup();
+		const tool = tools.get("todo");
+		assert.ok(tool);
+		assert.ok(typeof tool.description === "string");
+		assert.match(tool.description, /todo/i);
+		assert.equal(typeof tool.promptSnippet, "string");
+		assert.ok(tool.promptSnippet && tool.promptSnippet.length > 0);
+		assert.ok(Array.isArray(tool.promptGuidelines) && tool.promptGuidelines.length > 0);
+		for (const guideline of tool.promptGuidelines) {
+			assert.match(guideline, /\btodo\b/i);
+		}
 	});
 
 	it("manages todos through the tool and shows them with the command", async () => {
