@@ -48,7 +48,7 @@ The separate smoke tests drive the real Pi binary over RPC without calling a mod
 npm run smoke
 ```
 
-They require `pi` on `PATH` (or set `PI_BIN` to the binary path) and verify extension loading, `/todos` notifications, and session-branch reconstruction.
+They require `pi` on `PATH` (or set `PI_BIN` to the binary path) and verify extension loading, local package-install discovery, `/todos` notifications, and session-branch reconstruction.
 
 To add a new extension, start from `templates/extension/` and follow [docs/adding-extensions.md](docs/adding-extensions.md).
 

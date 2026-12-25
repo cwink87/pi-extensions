@@ -20,7 +20,7 @@ When a change affects real Pi loading, command registration, `/todos` notificati
 
 - `npm install` — install development dependencies.
 - `npm test` — run unit tests with Node's built-in test runner.
-- `npm run smoke` — run deterministic real-Pi RPC smoke tests. Requires `pi` on `PATH` (or `PI_BIN`); these are not part of `npm test` or `npm run check`.
+- `npm run smoke` — run deterministic real-Pi RPC smoke tests, including explicit-extension loading, local package-install discovery, command notifications, and session-branch reconstruction. Requires `pi` on `PATH` (or `PI_BIN`); these are not part of `npm test` or `npm run check`.
 - `npm run typecheck` — run `tsc --noEmit`.
 - `npm run check` — run typecheck and unit tests.
 - `pi -e ./extensions/todo.ts` — load the package's extension directly for manual checks.
