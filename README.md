@@ -42,6 +42,14 @@ npm run check
 
 `npm run check` runs the TypeScript typecheck and the unit tests. Tests use Node's built-in test runner via `npm test`.
 
+The separate smoke tests drive the real Pi binary over RPC without calling a model:
+
+```bash
+npm run smoke
+```
+
+They require `pi` on `PATH` (or set `PI_BIN` to the binary path) and verify extension loading, `/todos` notifications, and session-branch reconstruction.
+
 See [AGENTS.md](AGENTS.md) for the workflow conventions used by AI coding agents working in this repository.
 
 ## License

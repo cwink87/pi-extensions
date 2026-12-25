@@ -14,12 +14,15 @@ This is a test-first project.
 
 Do not add CI workflows. Validation is local only.
 
+When a change affects real Pi loading, command registration, `/todos` notifications, or session reconstruction, also update and run the RPC smoke tests with `npm run smoke`.
+
 ## Commands
 
 - `npm install` — install development dependencies.
 - `npm test` — run unit tests with Node's built-in test runner.
+- `npm run smoke` — run deterministic real-Pi RPC smoke tests. Requires `pi` on `PATH` (or `PI_BIN`); these are not part of `npm test` or `npm run check`.
 - `npm run typecheck` — run `tsc --noEmit`.
-- `npm run check` — run typecheck and tests.
+- `npm run check` — run typecheck and unit tests.
 - `pi -e ./extensions/todo.ts` — load the package's extension directly for manual checks.
 
 ## Layout
@@ -27,6 +30,7 @@ Do not add CI workflows. Validation is local only.
 - `extensions/` — Pi extension entry points. Keep these thin: event wiring, tool and command registration.
 - `src/` — pure, testable logic that does not import Pi runtime APIs.
 - `tests/` — `node:test` unit tests.
+- `tests/smoke/` — real-Pi RPC smoke tests and the `pi-rpc.ts` JSONL client helper.
 - `package.json` — package metadata and the `pi.extensions` manifest.
 
 ## Code Conventions
@@ -35,7 +39,7 @@ Do not add CI workflows. Validation is local only.
 - Keep TypeScript strict and compatible with Node's native type stripping: use erasable syntax only (no enums, namespaces, or parameter properties) and explicit `.ts` extensions on relative imports.
 - Put host-provided packages (`@earendil-works/pi-ai`, `@earendil-works/pi-coding-agent`, `@earendil-works/pi-tui`, `typebox`) in `peerDependencies` only. Never move them to `dependencies`.
 - Keep behavior out of extension glue where possible. Pure state transformations and formatting belong in `src/` so they can be tested without a Pi runtime.
-- Add unit tests for every new tool action, command behavior, edge case, and state reconstruction path. Use `node:test`, `node:assert/strict`, and fakes for `ExtensionAPI`/`ExtensionContext` rather than launching Pi.
+- Add unit tests for every new tool action, command behavior, edge case, and state reconstruction path. Use `node:test`, `node:assert/strict`, and fakes for `ExtensionAPI`/`ExtensionContext` for fast tests. Use `tests/smoke/` for the real Pi RPC harness; keep smoke tests deterministic and model-free, using crafted session fixtures for reconstruction paths.
 - Preserve session-branch semantics: todo state must be reconstructed from tool result details on the active branch, not from external files.
 
 ## Commit Messages
