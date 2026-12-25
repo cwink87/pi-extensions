@@ -85,6 +85,20 @@ describe("todo extension", () => {
 		assert.equal(notifications.at(-1), "No todos");
 	});
 
+	it("rejects whitespace-only todo text through the tool", async () => {
+		const { tools, commands, notifications, ctx } = setup();
+		const tool = tools.get("todo");
+		const command = commands.get("todos");
+		assert.ok(tool);
+		assert.ok(command);
+
+		const result = await tool.execute("1", { action: "add", text: "   " });
+		assert.equal(result.content[0]?.text, "Error: text required");
+
+		await command.handler("", ctx);
+		assert.equal(notifications.at(-1), "No todos");
+	});
+
 	it("reconstructs state from the session on session_start", async () => {
 		const entries = [
 			{

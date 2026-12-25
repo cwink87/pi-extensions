@@ -8,8 +8,8 @@ Custom extensions for the [Pi coding agent](https://pi.dev), packaged as a singl
 
 A minimal todo list with session-scoped state.
 
-- **Tool:** `todo` — actions `list`, `add` (with `text`), `toggle` (with `id`), and `clear`.
-- **Command:** `/todos` — shows the current items and whether each is complete.
+- **Tool:** `todo` — actions `list`, `add` (with `text`), `toggle` (with `id`), and `clear`. Added text is trimmed, and whitespace-only text is rejected.
+- **Command:** `/todos` — shows every current item and whether each is complete.
 
 State is stored in tool result details and reconstructed from the active session branch, so it survives reloads and follows session branching.
 

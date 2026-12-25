@@ -41,6 +41,22 @@ describe("todo state", () => {
 		assert.deepEqual(result.state, { todos: [], nextId: 1 });
 	});
 
+	it("rejects whitespace-only text", () => {
+		const result = applyTodoAction(createTodoState(), "add", "   ");
+		assert.equal(result.message, "Error: text required");
+		assert.equal(result.details.error, "text required");
+		assert.deepEqual(result.state, { todos: [], nextId: 1 });
+	});
+
+	it("trims surrounding whitespace when adding", () => {
+		const result = applyTodoAction(createTodoState(), "add", "  Buy milk  ");
+		assert.equal(result.message, "Added todo #1: Buy milk");
+		assert.deepEqual(result.state, {
+			todos: [{ id: 1, text: "Buy milk", done: false }],
+			nextId: 2,
+		});
+	});
+
 	it("lists empty and populated todos", () => {
 		const empty = applyTodoAction(createTodoState(), "list");
 		assert.equal(empty.message, "No todos");
@@ -98,6 +114,20 @@ describe("formatTodos", () => {
 			]),
 			"✓ #1 Buy milk\n○ #2 Walk dog",
 		);
+	});
+
+	it("shows all todos without truncation", () => {
+		const todos = Array.from({ length: 7 }, (_, index) => ({
+			id: index + 1,
+			text: `Task ${index + 1}`,
+			done: index % 2 === 0,
+		}));
+		const lines = formatTodos(todos).split("\n");
+
+		assert.equal(lines.length, 7);
+		assert.equal(lines[0], "✓ #1 Task 1");
+		assert.equal(lines[1], "○ #2 Task 2");
+		assert.equal(lines[6], "✓ #7 Task 7");
 	});
 });
 

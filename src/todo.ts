@@ -48,11 +48,12 @@ export function applyTodoAction(state: TodoState, action: TodoAction, text?: str
 		}
 
 		case "add": {
-			if (!text) {
+			const trimmedText = text?.trim();
+			if (!trimmedText) {
 				return makeResult(cloneState(state), action, "Error: text required", "text required");
 			}
 
-			const todo: Todo = { id: state.nextId, text, done: false };
+			const todo: Todo = { id: state.nextId, text: trimmedText, done: false };
 			const nextState: TodoState = {
 				todos: [...state.todos.map(cloneTodo), todo],
 				nextId: state.nextId + 1,
