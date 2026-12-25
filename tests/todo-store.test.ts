@@ -99,6 +99,19 @@ describe("todo state", () => {
 		assert.deepEqual(cleared.state, { todos: [], nextId: 1 });
 		assert.deepEqual(cleared.details, { action: "clear", todos: [], nextId: 1 });
 	});
+
+	it("clears an empty list", () => {
+		const cleared = applyTodoAction(createTodoState(), "clear");
+		assert.equal(cleared.message, "Cleared 0 todos");
+		assert.deepEqual(cleared.state, { todos: [], nextId: 1 });
+	});
+
+	it("reports unknown actions", () => {
+		const result = applyTodoAction(createTodoState(), "archive" as never);
+		assert.equal(result.message, "Unknown action: archive");
+		assert.equal(result.details.error, "unknown action: archive");
+		assert.deepEqual(result.state, { todos: [], nextId: 1 });
+	});
 });
 
 describe("formatTodos", () => {
@@ -182,8 +195,62 @@ describe("stateFromEntries", () => {
 				message: { role: "toolResult", toolName: "todo", details: { todos: "nope" } },
 			},
 			{ type: "custom", message: { role: "toolResult", toolName: "todo" } },
+			{
+				type: "message",
+				message: { role: "toolResult", toolName: "todo", details: null },
+			},
+			{
+				type: "message",
+				message: {
+					role: "toolResult",
+					toolName: "todo",
+					details: { action: "archive", todos: [], nextId: 2 },
+				},
+			},
+			{
+				type: "message",
+				message: {
+					role: "toolResult",
+					toolName: "todo",
+					details: { action: "list", todos: [{ id: 1, text: "x", done: "yes" }], nextId: 2 },
+				},
+			},
+			{
+				type: "message",
+				message: {
+					role: "toolResult",
+					toolName: "todo",
+					details: { action: "list", todos: [], nextId: "2" },
+				},
+			},
 		];
 
 		assert.deepEqual(stateFromEntries(entries), { todos: [], nextId: 1 });
+	});
+
+	it("keeps a valid state when later details are malformed", () => {
+		const entries = [
+			{
+				type: "message",
+				message: {
+					role: "toolResult",
+					toolName: "todo",
+					details: {
+						action: "add",
+						todos: [{ id: 1, text: "Buy milk", done: true }],
+						nextId: 2,
+					},
+				},
+			},
+			{
+				type: "message",
+				message: { role: "toolResult", toolName: "todo", details: { action: "list", todos: [], nextId: "nope" } },
+			},
+		];
+
+		assert.deepEqual(stateFromEntries(entries), {
+			todos: [{ id: 1, text: "Buy milk", done: true }],
+			nextId: 2,
+		});
 	});
 });

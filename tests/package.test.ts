@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 interface PackageJson {
+	version?: unknown;
 	pi?: {
 		extensions?: unknown;
 	};
@@ -63,5 +64,15 @@ describe("package manifest", () => {
 				`extension file is missing from package.json pi.extensions: ./${file}`,
 			);
 		}
+	});
+
+	it("keeps package version and changelog in sync", () => {
+		const packageJson = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8")) as PackageJson;
+		const changelog = readFileSync(join(repoRoot, "CHANGELOG.md"), "utf8");
+		const headings = [...changelog.matchAll(/^## \[([^\]]+)\]/gm)].map((match) => match[1]);
+
+		assert.equal(typeof packageJson.version, "string");
+		assert.ok(headings.length > 0, "CHANGELOG.md must contain a version heading");
+		assert.equal(headings[0], packageJson.version);
 	});
 });

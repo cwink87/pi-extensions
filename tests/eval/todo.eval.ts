@@ -47,6 +47,7 @@ interface ScenarioContext {
 interface Scenario {
 	name: string;
 	prompt: string;
+	files?: Record<string, string>;
 	seed?: {
 		todos: SeedTodo[];
 		nextId: number;
@@ -272,8 +273,8 @@ const scenarios: Scenario[] = [
 				detail: `expected "○ #1 Buy milk", got ${JSON.stringify(finalTodos)}`,
 			},
 			{
-				name: "assistant sends a final text response",
-				passed: assistantText.trim().length > 0,
+				name: "assistant confirms the added item",
+				passed: assistantText.includes("Buy milk"),
 				detail: `assistant text: ${JSON.stringify(assistantText)}`,
 			},
 		],
@@ -296,6 +297,54 @@ const scenarios: Scenario[] = [
 				name: "todo state remains empty",
 				passed: finalTodos === "No todos",
 				detail: `expected "No todos", got ${JSON.stringify(finalTodos)}`,
+			},
+		],
+	},
+	{
+		name: "no-trigger-file-listing",
+		prompt: "List the files in the current directory.",
+		files: {
+			"notes.txt": "remember the milk\n",
+		},
+		check: ({ toolCalls, finalTodos, assistantText }) => {
+			const todoCalls = toolCalls.filter((call) => call.toolName === "todo");
+			return [
+				{
+					name: "does not call the todo tool",
+					passed: todoCalls.length === 0,
+					detail: `expected no todo calls, got ${formatCalls(todoCalls)}`,
+				},
+				{
+					name: "todo state remains empty",
+					passed: finalTodos === "No todos",
+					detail: `expected "No todos", got ${JSON.stringify(finalTodos)}`,
+				},
+				{
+					name: "assistant reports the listed file",
+					passed: assistantText.includes("notes.txt"),
+					detail: `assistant text: ${JSON.stringify(assistantText)}`,
+				},
+			];
+		},
+	},
+	{
+		name: "no-trigger-haiku",
+		prompt: "Write a haiku about cats.",
+		check: ({ toolCalls, finalTodos, assistantText }) => [
+			{
+				name: "does not call any tool",
+				passed: toolCalls.length === 0,
+				detail: `expected no tool calls, got ${formatCalls(toolCalls)}`,
+			},
+			{
+				name: "todo state remains empty",
+				passed: finalTodos === "No todos",
+				detail: `expected "No todos", got ${JSON.stringify(finalTodos)}`,
+			},
+			{
+				name: "assistant writes a response",
+				passed: assistantText.trim().length > 0,
+				detail: `assistant text: ${JSON.stringify(assistantText)}`,
 			},
 		],
 	},
@@ -339,7 +388,7 @@ const scenarios: Scenario[] = [
 			],
 			nextId: 3,
 		},
-		check: ({ toolCalls, finalTodos }) => {
+		check: ({ toolCalls, finalTodos, assistantText }) => {
 			const toggleCalls = toolCalls.filter((call) => call.args.action === "toggle");
 			const disallowedActions = toolCalls.filter(
 				(call) => call.args.action !== "toggle" && call.args.action !== "list",
@@ -363,6 +412,54 @@ const scenarios: Scenario[] = [
 					passed: finalTodos === "✓ #1 Buy milk\n○ #2 Walk dog",
 					detail: `expected Buy milk complete and Walk dog open, got ${JSON.stringify(finalTodos)}`,
 				},
+				{
+					name: "assistant reports the completed item",
+					passed: /buy milk/i.test(assistantText) && /(complete|done)/i.test(assistantText),
+					detail: `assistant text: ${JSON.stringify(assistantText)}`,
+				},
+			];
+		},
+	},
+	{
+		name: "uncomplete-by-text",
+		prompt: 'Mark "Walk dog" as not done.',
+		seed: {
+			todos: [
+				{ id: 1, text: "Buy milk", done: true },
+				{ id: 2, text: "Walk dog", done: true },
+			],
+			nextId: 3,
+		},
+		check: ({ toolCalls, finalTodos, assistantText }) => {
+			const toggleCalls = toolCalls.filter((call) => call.args.action === "toggle");
+			const disallowedActions = toolCalls.filter(
+				(call) => call.args.action !== "toggle" && call.args.action !== "list",
+			);
+			const listCalls = toolCalls.filter((call) => call.args.action === "list");
+			return [
+				onlyTodoToolUsed(toolCalls),
+				noToolErrors(toolCalls),
+				{
+					name: "toggles the matching item id",
+					passed:
+						toggleCalls.length === 1 &&
+						toggleCalls[0]?.args.id === 2 &&
+						disallowedActions.length === 0 &&
+						listCalls.length <= 2,
+					detail: `expected one toggle(id=2), optional list checks, got ${formatCalls(toolCalls)}`,
+				},
+				{
+					name: "final todo state marks Walk dog incomplete",
+					passed: finalTodos === "✓ #1 Buy milk\n○ #2 Walk dog",
+					detail: `expected Buy milk complete and Walk dog open, got ${JSON.stringify(finalTodos)}`,
+				},
+				{
+					name: "assistant reports the reopened item",
+					passed:
+						/walk dog/i.test(assistantText) &&
+						/(not done|not complete|incomplete|open|uncomplete|reopen|pending|no longer)/i.test(assistantText),
+					detail: `assistant text: ${JSON.stringify(assistantText)}`,
+				},
 			];
 		},
 	},
@@ -376,7 +473,7 @@ const scenarios: Scenario[] = [
 			],
 			nextId: 3,
 		},
-		check: ({ toolCalls, finalTodos }) => {
+		check: ({ toolCalls, finalTodos, assistantText }) => {
 			const clearCalls = toolCalls.filter((call) => call.args.action === "clear");
 			const disallowedActions = toolCalls.filter(
 				(call) => call.args.action !== "clear" && call.args.action !== "list",
@@ -396,13 +493,18 @@ const scenarios: Scenario[] = [
 					passed: finalTodos === "No todos",
 					detail: `expected "No todos", got ${JSON.stringify(finalTodos)}`,
 				},
+				{
+					name: "assistant confirms the cleared list",
+					passed: /(clear|empty)/i.test(assistantText),
+					detail: `assistant text: ${JSON.stringify(assistantText)}`,
+				},
 			];
 		},
 	},
 	{
 		name: "multi-step",
 		prompt: 'Add "Buy milk" and "Walk dog" to my todo list, then mark "Buy milk" complete.',
-		check: ({ toolCalls, finalTodos }) => {
+		check: ({ toolCalls, finalTodos, assistantText }) => {
 			const adds = toolCalls.filter((call) => call.args.action === "add");
 			const toggles = toolCalls.filter((call) => call.args.action === "toggle");
 			const disallowed = toolCalls.filter(
@@ -431,6 +533,11 @@ const scenarios: Scenario[] = [
 					passed: /^✓ #\d+ Buy milk$/m.test(finalTodos) && /^○ #\d+ Walk dog$/m.test(finalTodos),
 					detail: `unexpected final state ${JSON.stringify(finalTodos)}`,
 				},
+				{
+					name: "assistant reports both items",
+					passed: assistantText.includes("Buy milk") && assistantText.includes("Walk dog"),
+					detail: `assistant text: ${JSON.stringify(assistantText)}`,
+				},
 			];
 		},
 	},
@@ -455,6 +562,11 @@ async function runScenario(scenario: Scenario, options: EvalRuntimeOptions): Pro
 	const workDir = mkdtempSync(join(options.tempRoot, "work-"));
 	const homeDir = join(options.tempRoot, "home");
 	mkdirSync(homeDir, { recursive: true });
+	for (const [name, content] of Object.entries(scenario.files ?? {})) {
+		const filePath = join(workDir, name);
+		mkdirSync(dirname(filePath), { recursive: true });
+		writeFileSync(filePath, content);
+	}
 	let sessionFile: string | undefined;
 	if (scenario.seed) {
 		sessionFile = join(workDir, "session.jsonl");
