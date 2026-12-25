@@ -65,6 +65,12 @@ the correct list. Cover the state logic and extension wiring with
 node:test unit tests.
 ```
 
+## Versioning and Changelog
+
+- Keep `package.json` and `CHANGELOG.md` in sync. Bump the version when the package changes, and add the matching entry to `CHANGELOG.md` before committing.
+- Put the newest version first using a Pi-compatible heading: `## [x.y.z] - YYYY-MM-DD`.
+- Group entries under `### Added`, `### Changed`, and `### Fixed` as appropriate.
+
 ## Repository State
 
 The repository is local-only for now. Do not add a remote or push unless asked.
