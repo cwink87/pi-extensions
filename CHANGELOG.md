@@ -2,6 +2,16 @@
 
 All notable changes to this package are documented here. Version headings use the format Pi reads for package update notes.
 
+## [0.1.2] - 2026-12-25
+
+### Added
+
+- Expanded the model-driven eval with implicit, multi-intent, multi-turn, and invalid-ID scenarios, stricter call-count checks, and optional repeated runs (`--runs`/`PI_EVAL_RUNS`) with per-scenario pass rates and average tool-call summaries.
+
+### Changed
+
+- Added a prompt guideline discouraging redundant `list` calls when an add, toggle, or clear result already confirms the change.
+
 ## [0.1.1] - 2026-12-25
 
 ### Added

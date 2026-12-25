@@ -56,11 +56,13 @@ The separate model-driven eval checks whether the model calls `todo` for the rig
 
 ```bash
 npm run eval
+# repeat each scenario for a pass-rate sample:
+npm run eval -- --runs 3
 # or focus on one scenario:
 npm run eval -- --scenario toggle-by-text
 ```
 
-It defaults to your configured Pi model and thinking level (override with `--model`/`PI_EVAL_MODEL` and `--thinking`/`PI_EVAL_THINKING`) and writes agent-reviewable reports to `.eval/latest.json` and `.eval/latest.md`. Each report includes the prompts, expected checks, actual tool calls and arguments, tool results, final `/todos` state, assistant text, token usage, tool metadata, and git revision/dirty state. The eval makes paid model calls and is not part of `npm run check` or `npm run smoke`.
+The scenarios cover direct and implicit todo requests, negative triggers, multi-tool and multi-turn sessions, invalid IDs, final assistant answers, and call-count efficiency. It defaults to your configured Pi model and thinking level (override with `--model`/`PI_EVAL_MODEL`, `--thinking`/`PI_EVAL_THINKING`, and `--runs`/`PI_EVAL_RUNS`) and writes agent-reviewable reports to `.eval/latest.json` and `.eval/latest.md`. Each report includes per-scenario pass rates, average tool-call counts, total usage/cost, prompts, expected checks, actual tool calls and arguments, tool results, final `/todos` state, assistant text, tool metadata, and git revision/dirty state. The eval makes paid model calls and is not part of `npm run check` or `npm run smoke`.
 
 To add a new extension, start from `templates/extension/` and follow [docs/adding-extensions.md](docs/adding-extensions.md).
 

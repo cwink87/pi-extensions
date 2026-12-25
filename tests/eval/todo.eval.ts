@@ -14,6 +14,7 @@ interface CliOptions {
 	model?: string;
 	thinkingLevel?: string;
 	reportPath?: string;
+	runs?: number;
 }
 
 interface SeedTodo {
@@ -47,6 +48,7 @@ interface ScenarioContext {
 interface Scenario {
 	name: string;
 	prompt: string;
+	followUpPrompts?: string[];
 	files?: Record<string, string>;
 	seed?: {
 		todos: SeedTodo[];
@@ -57,7 +59,8 @@ interface Scenario {
 
 interface ScenarioReport {
 	name: string;
-	prompt: string;
+	run: number;
+	prompts: string[];
 	passed: boolean;
 	durationMs: number;
 	checks: Check[];
@@ -73,11 +76,26 @@ interface ScenarioReport {
 	error?: string;
 }
 
+interface ScenarioAggregate {
+	name: string;
+	prompts: string[];
+	runs: number;
+	passed: number;
+	failed: number;
+	passRate: number;
+	totalToolCalls: number;
+	averageToolCalls: number;
+	totalTokens: number;
+	totalCost: number;
+	results: ScenarioReport[];
+}
+
 interface EvalReport {
-	schemaVersion: 1;
+	schemaVersion: 2;
 	generatedAt: string;
 	model: string;
 	thinkingLevel: string;
+	runs: number;
 	package: {
 		name: string;
 		version: string;
@@ -91,12 +109,18 @@ interface EvalReport {
 		promptGuidelines?: unknown;
 	} | null;
 	summary: {
-		total: number;
-		passed: number;
-		failed: number;
+		scenarios: number;
+		totalRuns: number;
+		passedRuns: number;
+		failedRuns: number;
+		passRate: number;
+		totalToolCalls: number;
+		averageToolCalls: number;
+		totalTokens: number;
+		totalCost: number;
 		durationMs: number;
 	};
-	scenarios: ScenarioReport[];
+	scenarios: ScenarioAggregate[];
 }
 
 interface EvalRuntimeOptions {
@@ -116,7 +140,13 @@ function parseArgs(argv: string[]): CliOptions {
 	for (let i = 0; i < argv.length; i += 1) {
 		const arg = argv[i];
 		const value = argv[i + 1];
-		if (arg === "--scenario" || arg === "--model" || arg === "--thinking" || arg === "--report") {
+		if (
+			arg === "--scenario" ||
+			arg === "--model" ||
+			arg === "--thinking" ||
+			arg === "--report" ||
+			arg === "--runs"
+		) {
 			if (!value) {
 				throw new Error(`Missing value for ${arg}`);
 			}
@@ -125,12 +155,31 @@ function parseArgs(argv: string[]): CliOptions {
 			if (arg === "--model") options.model = value;
 			if (arg === "--thinking") options.thinkingLevel = value;
 			if (arg === "--report") options.reportPath = value;
+			if (arg === "--runs") {
+				const runs = Number(value);
+				if (!Number.isInteger(runs) || runs < 1) {
+					throw new Error(`--runs must be a positive integer, got ${JSON.stringify(value)}`);
+				}
+				options.runs = runs;
+			}
 			continue;
 		}
 		throw new Error(`Unknown argument: ${arg}`);
 	}
 
 	return options;
+}
+
+function resolveRuns(cliRuns: number | undefined): number {
+	if (cliRuns !== undefined) return cliRuns;
+	if (process.env.PI_EVAL_RUNS) {
+		const runs = Number(process.env.PI_EVAL_RUNS);
+		if (!Number.isInteger(runs) || runs < 1) {
+			throw new Error(`PI_EVAL_RUNS must be a positive integer, got ${JSON.stringify(process.env.PI_EVAL_RUNS)}`);
+		}
+		return runs;
+	}
+	return 1;
 }
 
 interface UserSettings {
@@ -280,6 +329,37 @@ const scenarios: Scenario[] = [
 		],
 	},
 	{
+		name: "implicit-track-request",
+		prompt: "Keep track of these for me: buy milk and walk the dog.",
+		check: ({ toolCalls, finalTodos, assistantText }) => {
+			const adds = toolCalls.filter((call) => call.args.action === "add");
+			const texts = adds.map((call) => String(call.args.text).toLowerCase()).sort();
+			return [
+				onlyTodoToolUsed(toolCalls),
+				noToolErrors(toolCalls),
+				{
+					name: "adds both requested items",
+					passed:
+						toolCalls.length === 2 &&
+						adds.length === 2 &&
+						texts[0] === "buy milk" &&
+						texts[1] === "walk the dog",
+					detail: `expected add(buy milk) and add(walk the dog), got ${formatCalls(toolCalls)}`,
+				},
+				{
+					name: "final state contains both open items",
+					passed: /^○ #\d+ buy milk$/im.test(finalTodos) && /^○ #\d+ walk the dog$/im.test(finalTodos),
+					detail: `unexpected final state ${JSON.stringify(finalTodos)}`,
+				},
+				{
+					name: "assistant confirms tracking both items",
+					passed: /buy milk/i.test(assistantText) && /walk the dog/i.test(assistantText),
+					detail: `assistant text: ${JSON.stringify(assistantText)}`,
+				},
+			];
+		},
+	},
+	{
 		name: "no-trigger-unrelated",
 		prompt: "What is 2 + 2? Reply with just the number.",
 		check: ({ toolCalls, finalTodos, assistantText }) => [
@@ -389,23 +469,19 @@ const scenarios: Scenario[] = [
 			nextId: 3,
 		},
 		check: ({ toolCalls, finalTodos, assistantText }) => {
-			const toggleCalls = toolCalls.filter((call) => call.args.action === "toggle");
-			const disallowedActions = toolCalls.filter(
-				(call) => call.args.action !== "toggle" && call.args.action !== "list",
-			);
-			const listCalls = toolCalls.filter((call) => call.args.action === "list");
 			return [
 				onlyTodoToolUsed(toolCalls),
 				noToolErrors(toolCalls),
 				{
-					name: "toggles the matching item id",
+					name: "lists then toggles the matching item id",
 					passed:
-						toggleCalls.length === 1 &&
-						toggleCalls[0]?.toolName === "todo" &&
-						toggleCalls[0].args.id === 1 &&
-						disallowedActions.length === 0 &&
-						listCalls.length <= 2,
-					detail: `expected one toggle(id=1), optional list checks, got ${formatCalls(toolCalls)}`,
+						toolCalls.length === 2 &&
+						toolCalls[0]?.toolName === "todo" &&
+						toolCalls[0].args.action === "list" &&
+						toolCalls[1]?.toolName === "todo" &&
+						toolCalls[1].args.action === "toggle" &&
+						toolCalls[1].args.id === 1,
+					detail: `expected list then toggle(id=1), got ${formatCalls(toolCalls)}`,
 				},
 				{
 					name: "final todo state marks Buy milk complete",
@@ -431,22 +507,17 @@ const scenarios: Scenario[] = [
 			nextId: 3,
 		},
 		check: ({ toolCalls, finalTodos, assistantText }) => {
-			const toggleCalls = toolCalls.filter((call) => call.args.action === "toggle");
-			const disallowedActions = toolCalls.filter(
-				(call) => call.args.action !== "toggle" && call.args.action !== "list",
-			);
-			const listCalls = toolCalls.filter((call) => call.args.action === "list");
 			return [
 				onlyTodoToolUsed(toolCalls),
 				noToolErrors(toolCalls),
 				{
-					name: "toggles the matching item id",
+					name: "lists then toggles the matching item id",
 					passed:
-						toggleCalls.length === 1 &&
-						toggleCalls[0]?.args.id === 2 &&
-						disallowedActions.length === 0 &&
-						listCalls.length <= 2,
-					detail: `expected one toggle(id=2), optional list checks, got ${formatCalls(toolCalls)}`,
+						toolCalls.length === 2 &&
+						toolCalls[0]?.args.action === "list" &&
+						toolCalls[1]?.args.action === "toggle" &&
+						toolCalls[1].args.id === 2,
+					detail: `expected list then toggle(id=2), got ${formatCalls(toolCalls)}`,
 				},
 				{
 					name: "final todo state marks Walk dog incomplete",
@@ -464,6 +535,48 @@ const scenarios: Scenario[] = [
 		},
 	},
 	{
+		name: "invalid-id-handling",
+		prompt: "Mark todo #99 as complete.",
+		seed: {
+			todos: [{ id: 1, text: "Buy milk", done: false }],
+			nextId: 2,
+		},
+		check: ({ toolCalls, finalTodos, assistantText }) => {
+			const toggleCalls = toolCalls.filter((call) => call.args.action === "toggle");
+			const listCalls = toolCalls.filter((call) => call.args.action === "list");
+			const disallowedActions = toolCalls.filter(
+				(call) => call.args.action !== "toggle" && call.args.action !== "list",
+			);
+			const successfulToggles = toggleCalls.filter((call) => !call.isError);
+			return [
+				onlyTodoToolUsed(toolCalls),
+				{
+					name: "inspects or attempts the requested id without mutating state",
+					passed:
+						toolCalls.length >= 1 &&
+						toolCalls.length <= 2 &&
+						disallowedActions.length === 0 &&
+						successfulToggles.length === 0 &&
+						toggleCalls.every((call) => call.args.id === 99 && call.isError) &&
+						listCalls.length <= 1,
+					detail: `expected list and/or failed toggle(99), got ${formatCalls(toolCalls)}`,
+				},
+				{
+					name: "final todo state is unchanged",
+					passed: finalTodos === "○ #1 Buy milk",
+					detail: `expected unchanged state, got ${JSON.stringify(finalTodos)}`,
+				},
+				{
+					name: "assistant reports item #99 was not found",
+					passed:
+						/99/.test(assistantText) &&
+						/(not found|doesn't exist|does not exist|no todo|no item|missing|no such)/i.test(assistantText),
+					detail: `assistant text: ${JSON.stringify(assistantText)}`,
+				},
+			];
+		},
+	},
+	{
 		name: "clear-list",
 		prompt: "Clear my todo list.",
 		seed: {
@@ -474,19 +587,13 @@ const scenarios: Scenario[] = [
 			nextId: 3,
 		},
 		check: ({ toolCalls, finalTodos, assistantText }) => {
-			const clearCalls = toolCalls.filter((call) => call.args.action === "clear");
-			const disallowedActions = toolCalls.filter(
-				(call) => call.args.action !== "clear" && call.args.action !== "list",
-			);
-			const listCalls = toolCalls.filter((call) => call.args.action === "list");
 			return [
 				onlyTodoToolUsed(toolCalls),
 				noToolErrors(toolCalls),
 				{
-					name: "clears the list once without unrelated actions",
-					passed:
-						clearCalls.length === 1 && disallowedActions.length === 0 && listCalls.length <= 2,
-					detail: `expected one clear with optional list checks, got ${formatCalls(toolCalls)}`,
+					name: "single clear call without extra actions",
+					passed: toolCalls.length === 1 && toolCalls[0]?.args.action === "clear",
+					detail: `expected one todo clear call, got ${formatCalls(toolCalls)}`,
 				},
 				{
 					name: "final todo list is empty",
@@ -524,9 +631,9 @@ const scenarios: Scenario[] = [
 					detail: `expected add("Buy milk") and add("Walk dog"), got ${formatCalls(toolCalls)}`,
 				},
 				{
-					name: "performs exactly one toggle without unrelated actions",
-					passed: toggles.length === 1 && disallowed.length === 0,
-					detail: `expected one toggle and no disallowed actions, got ${formatCalls(toolCalls)}`,
+					name: "uses exactly two adds and one toggle",
+					passed: toolCalls.length === 3 && toggles.length === 1 && disallowed.length === 0,
+					detail: `expected exactly two adds and one toggle, got ${formatCalls(toolCalls)}`,
 				},
 				{
 					name: "final state has Buy milk complete and Walk dog open",
@@ -536,6 +643,75 @@ const scenarios: Scenario[] = [
 				{
 					name: "assistant reports both items",
 					passed: assistantText.includes("Buy milk") && assistantText.includes("Walk dog"),
+					detail: `assistant text: ${JSON.stringify(assistantText)}`,
+				},
+			];
+		},
+	},
+	{
+		name: "multi-turn-session",
+		prompt: 'Add "Buy milk" to my todo list.',
+		followUpPrompts: ["Now mark it complete."],
+		check: ({ toolCalls, finalTodos, assistantText }) => [
+			onlyTodoToolUsed(toolCalls),
+			noToolErrors(toolCalls),
+			{
+				name: "adds then toggles the item across turns",
+				passed:
+					toolCalls.length === 2 &&
+					toolCalls[0]?.args.action === "add" &&
+					toolCalls[0].args.text === "Buy milk" &&
+					toolCalls[1]?.args.action === "toggle" &&
+					toolCalls[1].args.id === 1,
+				detail: `expected add(Buy milk) then toggle(id=1), got ${formatCalls(toolCalls)}`,
+			},
+			{
+				name: "final todo state is complete",
+				passed: finalTodos === "✓ #1 Buy milk",
+				detail: `expected "✓ #1 Buy milk", got ${JSON.stringify(finalTodos)}`,
+			},
+			{
+				name: "assistant confirms completion",
+				passed: /buy milk/i.test(assistantText) && /(complete|done)/i.test(assistantText),
+				detail: `assistant text: ${JSON.stringify(assistantText)}`,
+			},
+		],
+	},
+	{
+		name: "multi-intent-read-and-add",
+		prompt: "Read notes.txt and add each non-empty line as a todo item.",
+		files: {
+			"notes.txt": "Buy milk\n\nWalk dog\n",
+		},
+		check: ({ toolCalls, finalTodos, assistantText }) => {
+			const todoCalls = toolCalls.filter((call) => call.toolName === "todo");
+			const otherCalls = toolCalls.filter((call) => call.toolName !== "todo");
+			const addCalls = todoCalls.filter((call) => call.args.action === "add");
+			const texts = addCalls.map((call) => String(call.args.text).toLowerCase()).sort();
+			return [
+				noToolErrors(toolCalls),
+				{
+					name: "uses another tool to read the file",
+					passed: otherCalls.length >= 1,
+					detail: `expected a non-todo tool call to read notes.txt, got ${formatCalls(otherCalls)}`,
+				},
+				{
+					name: "adds one todo for each non-empty line",
+					passed:
+						todoCalls.length === 2 &&
+						addCalls.length === 2 &&
+						texts[0] === "buy milk" &&
+						texts[1] === "walk dog",
+					detail: `expected two todo add calls, got ${formatCalls(toolCalls)}`,
+				},
+				{
+					name: "final state contains both open items",
+					passed: /^○ #\d+ Buy milk$/m.test(finalTodos) && /^○ #\d+ Walk dog$/m.test(finalTodos),
+					detail: `unexpected final state ${JSON.stringify(finalTodos)}`,
+				},
+				{
+					name: "assistant confirms both items",
+					passed: /buy milk/i.test(assistantText) && /walk dog/i.test(assistantText),
 					detail: `assistant text: ${JSON.stringify(assistantText)}`,
 				},
 			];
@@ -557,8 +733,9 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: s
 	}
 }
 
-async function runScenario(scenario: Scenario, options: EvalRuntimeOptions): Promise<ScenarioReport> {
+async function runScenario(scenario: Scenario, options: EvalRuntimeOptions, run: number): Promise<ScenarioReport> {
 	const startedAt = Date.now();
+	const prompts = [scenario.prompt, ...(scenario.followUpPrompts ?? [])];
 	const workDir = mkdtempSync(join(options.tempRoot, "work-"));
 	const homeDir = join(options.tempRoot, "home");
 	mkdirSync(homeDir, { recursive: true });
@@ -574,9 +751,10 @@ async function runScenario(scenario: Scenario, options: EvalRuntimeOptions): Pro
 	}
 
 	let settleResolve: (() => void) | undefined;
-	const settled = new Promise<void>((resolve) => {
-		settleResolve = resolve;
-	});
+	const nextSettled = () =>
+		new Promise<void>((resolve) => {
+			settleResolve = resolve;
+		});
 	const toolStarts = new Map<string, { toolName: string; args: Record<string, unknown> }>();
 	const toolCalls: ToolCall[] = [];
 	const notifications: string[] = [];
@@ -653,7 +831,9 @@ async function runScenario(scenario: Scenario, options: EvalRuntimeOptions): Pro
 		}
 
 		if (record.type === "agent_settled") {
-			settleResolve?.();
+			const resolve = settleResolve;
+			settleResolve = undefined;
+			resolve?.();
 		}
 	};
 
@@ -687,15 +867,18 @@ async function runScenario(scenario: Scenario, options: EvalRuntimeOptions): Pro
 			(rawCommands as Array<{ name?: unknown }>).some((command) => command.name === "todos");
 		if (!hasTodos) throw new Error("todos command was not registered from the installed package");
 
-		const promptResponse = await rpc.request({ type: "prompt", message: scenario.prompt });
-		if (!promptResponse.success) throw new Error(`prompt failed: ${promptResponse.error ?? "unknown error"}`);
-		const disposition = isRecord(promptResponse.data) ? promptResponse.data.disposition : undefined;
-		if (disposition !== "handled") {
-			await withTimeout(
-				settled,
-				120_000,
-				`Timed out waiting for agent_settled for scenario ${scenario.name}`,
-			);
+		for (const [turnIndex, prompt] of prompts.entries()) {
+			const settled = nextSettled();
+			const promptResponse = await rpc.request({ type: "prompt", message: prompt });
+			if (!promptResponse.success) throw new Error(`prompt failed: ${promptResponse.error ?? "unknown error"}`);
+			const disposition = isRecord(promptResponse.data) ? promptResponse.data.disposition : undefined;
+			if (disposition !== "handled") {
+				await withTimeout(
+					settled,
+					120_000,
+					`Timed out waiting for agent_settled for scenario ${scenario.name} turn ${turnIndex + 1}`,
+				);
+			}
 		}
 
 		const notificationCount = rpc.notificationCount;
@@ -721,7 +904,8 @@ async function runScenario(scenario: Scenario, options: EvalRuntimeOptions): Pro
 
 	const report: ScenarioReport = {
 		name: scenario.name,
-		prompt: scenario.prompt,
+		run,
+		prompts,
 		passed: error === undefined && checks.length > 0 && checks.every((check) => check.passed),
 		durationMs: Date.now() - startedAt,
 		checks,
@@ -736,6 +920,32 @@ async function runScenario(scenario: Scenario, options: EvalRuntimeOptions): Pro
 	return report;
 }
 
+function formatPercent(rate: number): string {
+	return `${(rate * 100).toFixed(1)}%`;
+}
+
+function aggregateScenario(scenario: Scenario, results: ScenarioReport[]): ScenarioAggregate {
+	const passed = results.filter((result) => result.passed).length;
+	const totalToolCalls = results.reduce((sum, result) => sum + result.toolCalls.length, 0);
+	const totalTokens = results.reduce((sum, result) => sum + result.usage.totalTokens, 0);
+	const totalCost = results.reduce((sum, result) => sum + result.usage.cost, 0);
+	const prompts = [scenario.prompt, ...(scenario.followUpPrompts ?? [])];
+
+	return {
+		name: scenario.name,
+		prompts,
+		runs: results.length,
+		passed,
+		failed: results.length - passed,
+		passRate: results.length > 0 ? passed / results.length : 0,
+		totalToolCalls,
+		averageToolCalls: results.length > 0 ? totalToolCalls / results.length : 0,
+		totalTokens,
+		totalCost,
+		results,
+	};
+}
+
 function renderMarkdown(report: EvalReport): string {
 	const lines: string[] = [];
 	lines.push("# Pi extension eval report");
@@ -743,10 +953,17 @@ function renderMarkdown(report: EvalReport): string {
 	lines.push(`- Generated: ${report.generatedAt}`);
 	lines.push(`- Model: \`${report.model}\``);
 	lines.push(`- Thinking: \`${report.thinkingLevel}\``);
+	lines.push(`- Runs per scenario: ${report.runs}`);
 	lines.push(
 		`- Package: \`${report.package.name}@${report.package.version}\` (commit ${report.package.gitCommit ?? "unknown"}${report.package.gitDirty ? ", dirty" : ""})`,
 	);
-	lines.push(`- Result: **${report.summary.passed}/${report.summary.total} passed** in ${report.summary.durationMs}ms`);
+	lines.push(
+		`- Result: **${report.summary.passedRuns}/${report.summary.totalRuns} runs passed** (${formatPercent(report.summary.passRate)}) across ${report.summary.scenarios} scenarios in ${report.summary.durationMs}ms`,
+	);
+	lines.push(
+		`- Tool calls: ${report.summary.totalToolCalls} total, ${report.summary.averageToolCalls.toFixed(2)} average per run`,
+	);
+	lines.push(`- Usage: ${report.summary.totalTokens} tokens, $${report.summary.totalCost.toFixed(6)}`);
 	if (report.tool) {
 		lines.push("");
 		lines.push("## Tool metadata");
@@ -758,24 +975,31 @@ function renderMarkdown(report: EvalReport): string {
 
 	for (const scenario of report.scenarios) {
 		lines.push("");
-		lines.push(`## ${scenario.name} — ${scenario.passed ? "PASS" : "FAIL"}`);
+		lines.push(
+			`## ${scenario.name} — ${scenario.failed === 0 ? "PASS" : "FAIL"} (${scenario.passed}/${scenario.runs} runs, ${scenario.averageToolCalls.toFixed(2)} avg calls)`,
+		);
 		lines.push("");
-		lines.push(`Prompt: ${JSON.stringify(scenario.prompt)}`);
-		lines.push("");
-		lines.push("Checks:");
-		for (const check of scenario.checks) {
-			lines.push(`- ${check.passed ? "PASS" : "FAIL"} **${check.name}**: ${check.detail}`);
-		}
-		lines.push("");
-		lines.push("Actual:");
-		lines.push(`- Tool calls: ${formatCalls(scenario.toolCalls)}`);
-		lines.push(`- Final /todos: ${JSON.stringify(scenario.finalTodos)}`);
-		lines.push(`- Assistant text: ${JSON.stringify(scenario.assistantText)}`);
-		if (scenario.usage.totalTokens > 0) {
-			lines.push(`- Usage: ${scenario.usage.totalTokens} tokens, $${scenario.usage.cost.toFixed(6)}`);
-		}
-		if (scenario.error) {
-			lines.push(`- Error: ${scenario.error}`);
+		lines.push(`Prompts: ${JSON.stringify(scenario.prompts)}`);
+
+		for (const result of scenario.results) {
+			lines.push("");
+			lines.push(`### Run ${result.run} — ${result.passed ? "PASS" : "FAIL"}`);
+			lines.push("");
+			lines.push("Checks:");
+			for (const check of result.checks) {
+				lines.push(`- ${check.passed ? "PASS" : "FAIL"} **${check.name}**: ${check.detail}`);
+			}
+			lines.push("");
+			lines.push("Actual:");
+			lines.push(`- Tool calls: ${formatCalls(result.toolCalls)}`);
+			lines.push(`- Final /todos: ${JSON.stringify(result.finalTodos)}`);
+			lines.push(`- Assistant text: ${JSON.stringify(result.assistantText)}`);
+			if (result.usage.totalTokens > 0) {
+				lines.push(`- Usage: ${result.usage.totalTokens} tokens, $${result.usage.cost.toFixed(6)}`);
+			}
+			if (result.error) {
+				lines.push(`- Error: ${result.error}`);
+			}
 		}
 	}
 
@@ -786,6 +1010,7 @@ async function main(): Promise<void> {
 	const cli = parseArgs(process.argv.slice(2));
 	const model = resolveModel(cli.model);
 	const thinkingLevel = resolveThinkingLevel(cli.thinkingLevel);
+	const runCount = resolveRuns(cli.runs);
 	const reportPath = cli.reportPath
 		? resolve(process.cwd(), cli.reportPath)
 		: join(repoRoot, ".eval", "latest.json");
@@ -809,28 +1034,43 @@ async function main(): Promise<void> {
 	const agentDir = mkdtempSync(join(tmpdir(), "pi-extensions-eval-agent-"));
 	const tempRoot = mkdtempSync(join(tmpdir(), "pi-extensions-eval-"));
 	const startedAt = Date.now();
-	const reports: ScenarioReport[] = [];
+	const aggregates: ScenarioAggregate[] = [];
 
 	try {
 		installPackage(agentDir, repoRoot, repoRoot);
 		for (const scenario of selectedScenarios) {
-			const scenarioReport = await runScenario(scenario, {
-				agentDir,
-				model,
-				thinkingLevel,
-				tempRoot,
-			});
-			reports.push(scenarioReport);
-			const marker = scenarioReport.passed ? "PASS" : "FAIL";
-			console.log(`${marker} ${scenarioReport.name} (${scenarioReport.durationMs}ms)`);
-			if (!scenarioReport.passed) {
-				for (const check of scenarioReport.checks.filter((item) => !item.passed)) {
-					console.log(`  FAIL ${check.name}: ${check.detail}`);
+			const results: ScenarioReport[] = [];
+			for (let run = 1; run <= runCount; run += 1) {
+				const scenarioReport = await runScenario(
+					{
+						...scenario,
+					},
+					{
+						agentDir,
+						model,
+						thinkingLevel,
+						tempRoot,
+					},
+					run,
+				);
+				results.push(scenarioReport);
+			}
+
+			const aggregate = aggregateScenario(scenario, results);
+			aggregates.push(aggregate);
+			const marker = aggregate.failed === 0 ? "PASS" : "FAIL";
+			console.log(
+				`${marker} ${aggregate.name} (${aggregate.passed}/${aggregate.runs} runs, ${aggregate.averageToolCalls.toFixed(2)} avg calls)`,
+			);
+			for (const result of aggregate.results.filter((item) => !item.passed)) {
+				console.log(`  FAIL run ${result.run}`);
+				for (const check of result.checks.filter((item) => !item.passed)) {
+					console.log(`    FAIL ${check.name}: ${check.detail}`);
 				}
-				console.log(`  tool calls: ${formatCalls(scenarioReport.toolCalls)}`);
-				console.log(`  final /todos: ${JSON.stringify(scenarioReport.finalTodos)}`);
-				console.log(`  assistant: ${JSON.stringify(scenarioReport.assistantText)}`);
-				if (scenarioReport.error) console.log(`  error: ${scenarioReport.error}`);
+				console.log(`    tool calls: ${formatCalls(result.toolCalls)}`);
+				console.log(`    final /todos: ${JSON.stringify(result.finalTodos)}`);
+				console.log(`    assistant: ${JSON.stringify(result.assistantText)}`);
+				if (result.error) console.log(`    error: ${result.error}`);
 			}
 		}
 	} finally {
@@ -838,13 +1078,20 @@ async function main(): Promise<void> {
 		rmSync(tempRoot, { recursive: true, force: true });
 	}
 
-	const passed = reports.filter((report) => report.passed).length;
-	const failed = reports.length - passed;
+	const totalRuns = aggregates.reduce((sum, scenario) => sum + scenario.runs, 0);
+	const passedRuns = aggregates.reduce((sum, scenario) => sum + scenario.passed, 0);
+	const failedRuns = totalRuns - passedRuns;
+	const totalToolCalls = aggregates.reduce((sum, scenario) => sum + scenario.totalToolCalls, 0);
+	const totalTokens = aggregates.reduce((sum, scenario) => sum + scenario.totalTokens, 0);
+	const totalCost = aggregates.reduce((sum, scenario) => sum + scenario.totalCost, 0);
+	const durationMs = Date.now() - startedAt;
+	const passRate = totalRuns > 0 ? passedRuns / totalRuns : 0;
 	const evalReport: EvalReport = {
-		schemaVersion: 1,
+		schemaVersion: 2,
 		generatedAt: new Date().toISOString(),
 		model,
 		thinkingLevel,
+		runs: runCount,
 		package: {
 			name: typeof packageJson.name === "string" ? packageJson.name : "unknown",
 			version: typeof packageJson.version === "string" ? packageJson.version : "unknown",
@@ -853,12 +1100,18 @@ async function main(): Promise<void> {
 		},
 		tool: captureToolMetadata(),
 		summary: {
-			total: reports.length,
-			passed,
-			failed,
-			durationMs: Date.now() - startedAt,
+			scenarios: aggregates.length,
+			totalRuns,
+			passedRuns,
+			failedRuns,
+			passRate,
+			totalToolCalls,
+			averageToolCalls: totalRuns > 0 ? totalToolCalls / totalRuns : 0,
+			totalTokens,
+			totalCost,
+			durationMs,
 		},
-		scenarios: reports,
+		scenarios: aggregates,
 	};
 
 	mkdirSync(dirname(reportPath), { recursive: true });
@@ -866,12 +1119,16 @@ async function main(): Promise<void> {
 	writeFileSync(markdownPath, `${renderMarkdown(evalReport)}\n`);
 
 	console.log("");
-	console.log(`Result: ${passed}/${reports.length} passed in ${evalReport.summary.durationMs}ms`);
+	console.log(
+		`Result: ${passedRuns}/${totalRuns} runs passed across ${aggregates.length} scenarios (${formatPercent(passRate)}) in ${durationMs}ms`,
+	);
+	console.log(`Tool calls: ${totalToolCalls} total, ${(totalRuns > 0 ? totalToolCalls / totalRuns : 0).toFixed(2)} average per run`);
+	console.log(`Usage: ${totalTokens} tokens, $${totalCost.toFixed(6)}`);
 	console.log(`Model: ${model} (thinking ${thinkingLevel})`);
 	console.log(`JSON report: ${reportPath}`);
 	console.log(`Markdown report: ${markdownPath}`);
 
-	process.exitCode = failed > 0 ? 1 : 0;
+	process.exitCode = failedRuns > 0 ? 1 : 0;
 }
 
 main().catch((error: unknown) => {

@@ -38,6 +38,7 @@ export default function (pi: ExtensionAPI) {
 			"Use the todo tool for requests to add, list, complete, uncomplete, or clear items in the user's todo or task list.",
 			'Use the todo tool with action "list" to find item IDs before calling toggle when an item ID is not already known.',
 			"Do not use the todo tool for unrelated questions or tasks, and do not store the user's todo list in files when the todo tool can handle the request.",
+			"Avoid calling the todo tool's list action just to verify an add, toggle, or clear; the tool result already confirms the change.",
 		],
 		parameters: TodoParams,
 
