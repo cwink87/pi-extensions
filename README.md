@@ -18,7 +18,7 @@ State is stored in tool result details and reconstructed from the active session
 From Git (once a remote is configured):
 
 ```bash
-pi install git:github.com/<owner>/pi-extensions
+pi install git:github.com/cwink87/pi-extensions
 ```
 
 For local development, load it directly:
