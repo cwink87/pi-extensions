@@ -10,13 +10,20 @@ This is a test-first project.
 2. Run `npm test` and confirm the new test fails for the expected reason.
 3. Implement the smallest change that makes it pass.
 4. Run `npm run check` (typecheck and tests) and confirm everything passes.
-5. Commit only when all tests and type checks pass.
+5. Run the affected smoke or eval suites described below and fix any failures or avoidable non-optimal tool-use traces before committing.
+6. Commit only when all required checks pass.
 
 Do not add CI workflows. Validation is local only.
 
-When a change affects real Pi loading, command registration, `/todos` notifications, or session reconstruction, also update and run the RPC smoke tests with `npm run smoke`.
+When a change affects real Pi loading, command registration, `/todos` notifications, or session reconstruction, update and run the RPC smoke tests with `npm run smoke`. Do not commit while those smoke tests fail.
 
-When a change affects a tool's description, parameters, `promptSnippet`, `promptGuidelines`, or agent-facing behavior, update and run the model-driven eval with `npm run eval`. Review `.eval/latest.json` and `.eval/latest.md` for failing checks, raw tool calls, extra/unrelated calls, pass rates, and average call counts, then improve the tool metadata or implementation and rerun. Use `--runs <n>` (or `PI_EVAL_RUNS`) for repeatability samples. Eval reports are ignored by git; do not treat them as CI artifacts.
+When a change affects a tool's description, parameters, `promptSnippet`, `promptGuidelines`, or agent-facing behavior, or adds or changes an agent-facing tool, update and run the model-driven eval with `npm run eval`.
+
+- Review `.eval/latest.json` and `.eval/latest.md` for failing checks, wrong tool choices or arguments, unrelated tools, extra or redundant calls, pass rates, and average call counts.
+- Treat failed checks, wrong actions or arguments, unrelated tool use, and avoidable extra or redundant calls as defects. Fix the tool metadata or implementation and rerun. Do not commit while eval checks fail or avoidable non-optimal behavior remains.
+- Do not weaken assertions, loosen call-count bounds, or delete scenarios just to make an eval pass unless the expected product behavior intentionally changed.
+- Use `npm run eval -- --scenario <name>` while iterating and `--runs 3` (or `PI_EVAL_RUNS`) when tuning to distinguish model variance from repeatable defects.
+- If a residual eval failure is genuinely model variance rather than a fixable tool defect, rerun enough to establish the pattern and explain the evidence in the commit message. Eval reports are ignored by git; do not treat them as CI artifacts.
 
 ## Commands
 
@@ -47,7 +54,7 @@ Start from `templates/extension/` and follow `docs/adding-extensions.md`. At min
 2. Add the thin entry point under `extensions/` and pure logic under `src/`.
 3. Register the entry point in `package.json` under `pi.extensions`. The package manifest tests enforce that this list stays in sync with `extensions/`.
 4. Document the extension in `README.md`, add a `CHANGELOG.md` entry, and bump the package version.
-5. Run `npm run check`; run `npm run smoke` when loading, commands, notifications, or session reconstruction are affected.
+5. Run `npm run check`; run `npm run smoke` when loading, commands, notifications, or session reconstruction are affected; add or update eval scenarios and run `npm run eval` when the extension exposes or changes an agent-facing tool. Fix failures and non-optimal tool-use traces before committing.
 
 ## Code Conventions
 
@@ -90,4 +97,4 @@ node:test unit tests.
 
 ## Repository State
 
-The repository is local-only for now. Do not add a remote or push unless asked.
+The repository is published at `github.com/cwink87/pi-extensions` with `origin` tracking `main`. Do not add remotes, force-push, or rewrite history unless asked. If the environment's `GH_TOKEN` overrides stored `gh` credentials without the needed scopes, run `git` and `gh` commands with `env -u GH_TOKEN`.
