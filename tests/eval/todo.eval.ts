@@ -6,6 +6,16 @@ import { fileURLToPath } from "node:url";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import registerTodoExtension from "../../extensions/todo.ts";
 import { installPackage, PiRpc, type RpcRecord } from "../smoke/pi-rpc.ts";
+import {
+	aggregateScenario,
+	buildEvalReport,
+	formatCalls,
+	formatPercent,
+	isRecord,
+	parseArgs,
+	renderMarkdown,
+	resolveRuns,
+} from "./harness.ts";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -130,58 +140,6 @@ interface EvalRuntimeOptions {
 	tempRoot: string;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function parseArgs(argv: string[]): CliOptions {
-	const options: CliOptions = {};
-
-	for (let i = 0; i < argv.length; i += 1) {
-		const arg = argv[i];
-		const value = argv[i + 1];
-		if (
-			arg === "--scenario" ||
-			arg === "--model" ||
-			arg === "--thinking" ||
-			arg === "--report" ||
-			arg === "--runs"
-		) {
-			if (!value) {
-				throw new Error(`Missing value for ${arg}`);
-			}
-			i += 1;
-			if (arg === "--scenario") options.scenario = value;
-			if (arg === "--model") options.model = value;
-			if (arg === "--thinking") options.thinkingLevel = value;
-			if (arg === "--report") options.reportPath = value;
-			if (arg === "--runs") {
-				const runs = Number(value);
-				if (!Number.isInteger(runs) || runs < 1) {
-					throw new Error(`--runs must be a positive integer, got ${JSON.stringify(value)}`);
-				}
-				options.runs = runs;
-			}
-			continue;
-		}
-		throw new Error(`Unknown argument: ${arg}`);
-	}
-
-	return options;
-}
-
-function resolveRuns(cliRuns: number | undefined): number {
-	if (cliRuns !== undefined) return cliRuns;
-	if (process.env.PI_EVAL_RUNS) {
-		const runs = Number(process.env.PI_EVAL_RUNS);
-		if (!Number.isInteger(runs) || runs < 1) {
-			throw new Error(`PI_EVAL_RUNS must be a positive integer, got ${JSON.stringify(process.env.PI_EVAL_RUNS)}`);
-		}
-		return runs;
-	}
-	return 1;
-}
-
 interface UserSettings {
 	defaultProvider?: unknown;
 	defaultModel?: unknown;
@@ -275,11 +233,6 @@ function writeSessionFixture(filePath: string, cwd: string, todos: SeedTodo[], n
 		},
 	};
 	writeFileSync(filePath, `${JSON.stringify(header)}\n${JSON.stringify(seedEntry)}\n`);
-}
-
-function formatCalls(calls: ToolCall[]): string {
-	if (calls.length === 0) return "(none)";
-	return calls.map((call) => `${call.toolName}(${JSON.stringify(call.args)})`).join(", ");
 }
 
 function noToolErrors(calls: ToolCall[]): Check {
@@ -920,92 +873,6 @@ async function runScenario(scenario: Scenario, options: EvalRuntimeOptions, run:
 	return report;
 }
 
-function formatPercent(rate: number): string {
-	return `${(rate * 100).toFixed(1)}%`;
-}
-
-function aggregateScenario(scenario: Scenario, results: ScenarioReport[]): ScenarioAggregate {
-	const passed = results.filter((result) => result.passed).length;
-	const totalToolCalls = results.reduce((sum, result) => sum + result.toolCalls.length, 0);
-	const totalTokens = results.reduce((sum, result) => sum + result.usage.totalTokens, 0);
-	const totalCost = results.reduce((sum, result) => sum + result.usage.cost, 0);
-	const prompts = [scenario.prompt, ...(scenario.followUpPrompts ?? [])];
-
-	return {
-		name: scenario.name,
-		prompts,
-		runs: results.length,
-		passed,
-		failed: results.length - passed,
-		passRate: results.length > 0 ? passed / results.length : 0,
-		totalToolCalls,
-		averageToolCalls: results.length > 0 ? totalToolCalls / results.length : 0,
-		totalTokens,
-		totalCost,
-		results,
-	};
-}
-
-function renderMarkdown(report: EvalReport): string {
-	const lines: string[] = [];
-	lines.push("# Pi extension eval report");
-	lines.push("");
-	lines.push(`- Generated: ${report.generatedAt}`);
-	lines.push(`- Model: \`${report.model}\``);
-	lines.push(`- Thinking: \`${report.thinkingLevel}\``);
-	lines.push(`- Runs per scenario: ${report.runs}`);
-	lines.push(
-		`- Package: \`${report.package.name}@${report.package.version}\` (commit ${report.package.gitCommit ?? "unknown"}${report.package.gitDirty ? ", dirty" : ""})`,
-	);
-	lines.push(
-		`- Result: **${report.summary.passedRuns}/${report.summary.totalRuns} runs passed** (${formatPercent(report.summary.passRate)}) across ${report.summary.scenarios} scenarios in ${report.summary.durationMs}ms`,
-	);
-	lines.push(
-		`- Tool calls: ${report.summary.totalToolCalls} total, ${report.summary.averageToolCalls.toFixed(2)} average per run`,
-	);
-	lines.push(`- Usage: ${report.summary.totalTokens} tokens, $${report.summary.totalCost.toFixed(6)}`);
-	if (report.tool) {
-		lines.push("");
-		lines.push("## Tool metadata");
-		lines.push("");
-		lines.push(`- Description: ${JSON.stringify(report.tool.description)}`);
-		lines.push(`- Prompt snippet: ${JSON.stringify(report.tool.promptSnippet)}`);
-		lines.push(`- Prompt guidelines: ${JSON.stringify(report.tool.promptGuidelines)}`);
-	}
-
-	for (const scenario of report.scenarios) {
-		lines.push("");
-		lines.push(
-			`## ${scenario.name} — ${scenario.failed === 0 ? "PASS" : "FAIL"} (${scenario.passed}/${scenario.runs} runs, ${scenario.averageToolCalls.toFixed(2)} avg calls)`,
-		);
-		lines.push("");
-		lines.push(`Prompts: ${JSON.stringify(scenario.prompts)}`);
-
-		for (const result of scenario.results) {
-			lines.push("");
-			lines.push(`### Run ${result.run} — ${result.passed ? "PASS" : "FAIL"}`);
-			lines.push("");
-			lines.push("Checks:");
-			for (const check of result.checks) {
-				lines.push(`- ${check.passed ? "PASS" : "FAIL"} **${check.name}**: ${check.detail}`);
-			}
-			lines.push("");
-			lines.push("Actual:");
-			lines.push(`- Tool calls: ${formatCalls(result.toolCalls)}`);
-			lines.push(`- Final /todos: ${JSON.stringify(result.finalTodos)}`);
-			lines.push(`- Assistant text: ${JSON.stringify(result.assistantText)}`);
-			if (result.usage.totalTokens > 0) {
-				lines.push(`- Usage: ${result.usage.totalTokens} tokens, $${result.usage.cost.toFixed(6)}`);
-			}
-			if (result.error) {
-				lines.push(`- Error: ${result.error}`);
-			}
-		}
-	}
-
-	return lines.join("\n");
-}
-
 async function main(): Promise<void> {
 	const cli = parseArgs(process.argv.slice(2));
 	const model = resolveModel(cli.model);
@@ -1078,16 +945,7 @@ async function main(): Promise<void> {
 		rmSync(tempRoot, { recursive: true, force: true });
 	}
 
-	const totalRuns = aggregates.reduce((sum, scenario) => sum + scenario.runs, 0);
-	const passedRuns = aggregates.reduce((sum, scenario) => sum + scenario.passed, 0);
-	const failedRuns = totalRuns - passedRuns;
-	const totalToolCalls = aggregates.reduce((sum, scenario) => sum + scenario.totalToolCalls, 0);
-	const totalTokens = aggregates.reduce((sum, scenario) => sum + scenario.totalTokens, 0);
-	const totalCost = aggregates.reduce((sum, scenario) => sum + scenario.totalCost, 0);
-	const durationMs = Date.now() - startedAt;
-	const passRate = totalRuns > 0 ? passedRuns / totalRuns : 0;
-	const evalReport: EvalReport = {
-		schemaVersion: 2,
+	const evalReport = buildEvalReport({
 		generatedAt: new Date().toISOString(),
 		model,
 		thinkingLevel,
@@ -1099,20 +957,9 @@ async function main(): Promise<void> {
 			...(gitStatus !== undefined ? { gitDirty: gitStatus.length > 0 } : {}),
 		},
 		tool: captureToolMetadata(),
-		summary: {
-			scenarios: aggregates.length,
-			totalRuns,
-			passedRuns,
-			failedRuns,
-			passRate,
-			totalToolCalls,
-			averageToolCalls: totalRuns > 0 ? totalToolCalls / totalRuns : 0,
-			totalTokens,
-			totalCost,
-			durationMs,
-		},
-		scenarios: aggregates,
-	};
+		aggregates,
+		durationMs: Date.now() - startedAt,
+	});
 
 	mkdirSync(dirname(reportPath), { recursive: true });
 	writeFileSync(reportPath, `${JSON.stringify(evalReport, null, 2)}\n`);
@@ -1120,15 +967,17 @@ async function main(): Promise<void> {
 
 	console.log("");
 	console.log(
-		`Result: ${passedRuns}/${totalRuns} runs passed across ${aggregates.length} scenarios (${formatPercent(passRate)}) in ${durationMs}ms`,
+		`Result: ${evalReport.summary.passedRuns}/${evalReport.summary.totalRuns} runs passed across ${evalReport.summary.scenarios} scenarios (${formatPercent(evalReport.summary.passRate)}) in ${evalReport.summary.durationMs}ms`,
 	);
-	console.log(`Tool calls: ${totalToolCalls} total, ${(totalRuns > 0 ? totalToolCalls / totalRuns : 0).toFixed(2)} average per run`);
-	console.log(`Usage: ${totalTokens} tokens, $${totalCost.toFixed(6)}`);
+	console.log(
+		`Tool calls: ${evalReport.summary.totalToolCalls} total, ${evalReport.summary.averageToolCalls.toFixed(2)} average per run`,
+	);
+	console.log(`Usage: ${evalReport.summary.totalTokens} tokens, $${evalReport.summary.totalCost.toFixed(6)}`);
 	console.log(`Model: ${model} (thinking ${thinkingLevel})`);
 	console.log(`JSON report: ${reportPath}`);
 	console.log(`Markdown report: ${markdownPath}`);
 
-	process.exitCode = failedRuns > 0 ? 1 : 0;
+	process.exitCode = evalReport.summary.failedRuns > 0 ? 1 : 0;
 }
 
 main().catch((error: unknown) => {

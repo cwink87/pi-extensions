@@ -102,6 +102,24 @@ describe("todo extension", () => {
 		assert.equal(notifications.at(-1), "No todos");
 	});
 
+	it("handles concurrent todo tool calls without losing state", async () => {
+		const { tools, commands, notifications, ctx } = setup();
+		const tool = tools.get("todo");
+		const command = commands.get("todos");
+		assert.ok(tool);
+		assert.ok(command);
+
+		const results = await Promise.all([
+			tool.execute("1", { action: "add", text: "Buy milk" }),
+			tool.execute("2", { action: "add", text: "Walk dog" }),
+		]);
+		assert.equal(results[0]?.content[0]?.text, "Added todo #1: Buy milk");
+		assert.equal(results[1]?.content[0]?.text, "Added todo #2: Walk dog");
+
+		await command.handler("", ctx);
+		assert.equal(notifications.at(-1), "○ #1 Buy milk\n○ #2 Walk dog");
+	});
+
 	it("rejects whitespace-only todo text through the tool", async () => {
 		const { tools, commands, notifications, ctx } = setup();
 		const tool = tools.get("todo");

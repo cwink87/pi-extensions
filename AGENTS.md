@@ -29,7 +29,7 @@ When a change affects a tool's description, parameters, `promptSnippet`, `prompt
 
 - `npm install` — install development dependencies.
 - `npm test` — run unit tests with Node's built-in test runner.
-- `npm run smoke` — run deterministic real-Pi RPC smoke tests, including explicit-extension loading, local package-install discovery, command notifications, and session-branch reconstruction. Requires `pi` on `PATH` (or `PI_BIN`); these are not part of `npm test` or `npm run check`.
+- `npm run smoke` — run deterministic real-Pi RPC smoke tests, including explicit-extension loading, local package-install discovery, command notifications, session-branch reconstruction, and live reload/tree navigation. Requires `pi` on `PATH` (or `PI_BIN`); these are not part of `npm test` or `npm run check`.
 - `npm run eval` — run model-driven tool usability scenarios against the configured model and thinking level (override with `--model`/`PI_EVAL_MODEL`, `--thinking`/`PI_EVAL_THINKING`, `--runs`/`PI_EVAL_RUNS`; filter with `--scenario`). Writes `.eval/latest.json` and `.eval/latest.md` with per-scenario pass rates and call-count summaries. Paid, non-deterministic, and separate from `npm test`/`npm run check`.
 - `npm run typecheck` — run `tsc --noEmit`.
 - `npm run check` — run typecheck and unit tests.
@@ -40,8 +40,8 @@ When a change affects a tool's description, parameters, `promptSnippet`, `prompt
 - `extensions/` — Pi extension entry points. Keep these thin: event wiring, tool and command registration.
 - `src/` — pure, testable logic that does not import Pi runtime APIs.
 - `tests/` — `node:test` unit tests.
-- `tests/smoke/` — real-Pi RPC smoke tests and the `pi-rpc.ts` JSONL client helper.
-- `tests/eval/` — model-driven tool usability eval scenarios and report writer. Reports are written to ignored `.eval/`.
+- `tests/smoke/` — real-Pi RPC smoke tests, the `pi-rpc.ts` JSONL client helper, and the test-only `helpers/session-control.ts` extension for live reload/tree navigation.
+- `tests/eval/` — model-driven tool usability eval scenarios, report writer, and the testable `harness.ts` aggregation/parsing module. Reports are written to ignored `.eval/`.
 - `templates/extension/` — copyable scaffold for a new extension. Its files are typechecked and tested with the main suite.
 - `docs/adding-extensions.md` — step-by-step checklist for adding an extension.
 - `package.json` — package metadata and the `pi.extensions` manifest.
