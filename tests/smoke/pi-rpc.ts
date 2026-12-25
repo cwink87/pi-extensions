@@ -6,7 +6,8 @@ import { join } from "node:path";
 type JsonRecord = Record<string, unknown>;
 
 export interface PiRpcOptions {
-	extensionPath: string;
+	extensionPath?: string;
+	agentDir?: string;
 	cwd: string;
 	sessionFile?: string;
 	timeoutMs?: number;
@@ -41,7 +42,8 @@ interface NotificationWaiter {
 export class PiRpc {
 	private readonly child: ChildProcessWithoutNullStreams;
 	private readonly timeoutMs: number;
-	private readonly tempDir: string;
+	private readonly tempDir: string | undefined;
+	private readonly agentDir: string;
 	private readonly exitPromise: Promise<void>;
 	private readonly pending = new Map<string, PendingRequest>();
 	private readonly notificationWaiters: NotificationWaiter[] = [];
@@ -54,22 +56,28 @@ export class PiRpc {
 
 	constructor(options: PiRpcOptions) {
 		this.timeoutMs = options.timeoutMs ?? 15_000;
-		this.tempDir = mkdtempSync(join(tmpdir(), "pi-extensions-smoke-"));
+		if (options.agentDir !== undefined) {
+			this.tempDir = undefined;
+			this.agentDir = options.agentDir;
+		} else {
+			this.tempDir = mkdtempSync(join(tmpdir(), "pi-extensions-smoke-"));
+			this.agentDir = join(this.tempDir, "agent");
+		}
 
 		const args = [
 			"--mode",
 			"rpc",
 			"--offline",
-			"--no-extensions",
-			"-e",
-			options.extensionPath,
 			"--agent-dir",
-			join(this.tempDir, "agent"),
+			this.agentDir,
 			"--no-skills",
 			"--no-prompt-templates",
 			"--no-themes",
 			"--no-context-files",
 		];
+		if (options.extensionPath !== undefined) {
+			args.push("--no-extensions", "-e", options.extensionPath);
+		}
 		if (options.sessionFile !== undefined) {
 			args.push("--session", options.sessionFile);
 		} else {
@@ -193,7 +201,9 @@ export class PiRpc {
 				}
 			}
 		} finally {
-			rmSync(this.tempDir, { recursive: true, force: true });
+			if (this.tempDir !== undefined) {
+				rmSync(this.tempDir, { recursive: true, force: true });
+			}
 		}
 	}
 

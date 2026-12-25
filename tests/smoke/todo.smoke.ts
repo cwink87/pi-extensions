@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -35,6 +36,52 @@ test("loads the extension and shows an empty todo list", { timeout: TEST_TIMEOUT
 		assert.deepEqual(await notification, { message: "No todos", notifyType: "info" });
 	} finally {
 		await rpc.close();
+	}
+});
+
+test("loads the extension through a package install", { timeout: TEST_TIMEOUT_MS }, async () => {
+	const agentDir = mkdtempSync(join(tmpdir(), "pi-extensions-smoke-install-"));
+	const piBin = process.env.PI_BIN ?? "pi";
+
+	try {
+		execFileSync(piBin, ["--agent-dir", agentDir, "install", repoRoot], {
+			cwd: repoRoot,
+			stdio: "pipe",
+			encoding: "utf8",
+		});
+
+		const rpc = new PiRpc({ cwd: repoRoot, agentDir, timeoutMs: RPC_TIMEOUT_MS });
+		try {
+			const commands = await rpc.request({ type: "get_commands" });
+			assert.equal(commands.success, true, commands.error);
+
+			const rawCommands = commands.data?.commands;
+			assert.ok(Array.isArray(rawCommands), `commands missing: ${JSON.stringify(commands)}`);
+			const command = (
+				rawCommands as Array<{
+					name?: unknown;
+					source?: unknown;
+					sourceInfo?: { path?: unknown; origin?: unknown; baseDir?: unknown; changelogPath?: unknown };
+				}>
+			).find((candidate) => candidate.name === "todos");
+			assert.ok(command, "todos command was not registered from the installed package");
+			assert.equal(command.source, "extension");
+			assert.equal(command.sourceInfo?.path, extensionPath);
+			assert.equal(command.sourceInfo?.origin, "package");
+			assert.equal(command.sourceInfo?.baseDir, repoRoot);
+			assert.equal(command.sourceInfo?.changelogPath, join(repoRoot, "CHANGELOG.md"));
+
+			const before = rpc.notificationCount;
+			const notification = rpc.waitForNotification(before);
+			const prompt = await rpc.request({ type: "prompt", message: "/todos" });
+			assert.equal(prompt.success, true, prompt.error);
+			assert.deepEqual(prompt.data, { disposition: "handled" });
+			assert.deepEqual(await notification, { message: "No todos", notifyType: "info" });
+		} finally {
+			await rpc.close();
+		}
+	} finally {
+		rmSync(agentDir, { recursive: true, force: true });
 	}
 });
 
