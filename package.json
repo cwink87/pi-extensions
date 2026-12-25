@@ -1,6 +1,6 @@
 {
   "name": "pi-extensions",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Custom extensions for the Pi coding agent",
   "type": "module",
   "license": "MIT",
@@ -25,7 +25,10 @@
     "smoke": "node --test tests/smoke/*.smoke.ts",
     "eval": "node tests/eval/todo.eval.ts",
     "typecheck": "tsc --noEmit",
-    "check": "npm run typecheck && npm test"
+    "check": "npm run typecheck && npm test",
+    "verify": "npm run check && npm run smoke",
+    "verify:full": "npm run check && npm run smoke && npm run eval",
+    "hooks:install": "git config core.hooksPath .githooks"
   },
   "peerDependencies": {
     "@earendil-works/pi-ai": "*",

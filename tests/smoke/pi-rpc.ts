@@ -16,6 +16,7 @@ export interface PiRpcOptions {
 	thinkingLevel?: string;
 	noBuiltinTools?: boolean;
 	noMcp?: boolean;
+	excludeTools?: string[];
 	env?: NodeJS.ProcessEnv;
 	onRecord?: (record: RpcRecord) => void;
 }
@@ -108,6 +109,9 @@ export class PiRpc {
 		}
 		if (options.noMcp) {
 			args.push("--no-mcp");
+		}
+		if (options.excludeTools && options.excludeTools.length > 0) {
+			args.push("--exclude-tools", options.excludeTools.join(","));
 		}
 		if (options.extensionPath !== undefined) {
 			args.push("--no-extensions", "-e", options.extensionPath);

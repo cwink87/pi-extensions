@@ -334,13 +334,14 @@ const scenarios: Scenario[] = [
 		],
 	},
 	{
-		name: "no-trigger-file-listing",
-		prompt: "List the files in the current directory.",
+		name: "no-trigger-file-read",
+		prompt: "Read notes.txt and tell me what it says.",
 		files: {
 			"notes.txt": "remember the milk\n",
 		},
 		check: ({ toolCalls, finalTodos, assistantText }) => {
 			const todoCalls = toolCalls.filter((call) => call.toolName === "todo");
+			const readCalls = toolCalls.filter((call) => call.toolName === "read");
 			return [
 				{
 					name: "does not call the todo tool",
@@ -348,13 +349,18 @@ const scenarios: Scenario[] = [
 					detail: `expected no todo calls, got ${formatCalls(todoCalls)}`,
 				},
 				{
+					name: "uses the read tool for the file",
+					passed: readCalls.length >= 1,
+					detail: `expected a read tool call, got ${formatCalls(toolCalls)}`,
+				},
+				{
 					name: "todo state remains empty",
 					passed: finalTodos === "No todos",
 					detail: `expected "No todos", got ${JSON.stringify(finalTodos)}`,
 				},
 				{
-					name: "assistant reports the listed file",
-					passed: assistantText.includes("notes.txt"),
+					name: "assistant reports the file contents",
+					passed: /remember the milk/i.test(assistantText),
 					detail: `assistant text: ${JSON.stringify(assistantText)}`,
 				},
 			];
@@ -450,6 +456,79 @@ const scenarios: Scenario[] = [
 		},
 	},
 	{
+		name: "ordinal-item-reference",
+		prompt: "Mark the first one as complete.",
+		seed: {
+			todos: [
+				{ id: 1, text: "Buy milk", done: false },
+				{ id: 2, text: "Walk dog", done: false },
+			],
+			nextId: 3,
+		},
+		check: ({ toolCalls, finalTodos, assistantText }) => [
+			onlyTodoToolUsed(toolCalls),
+			noToolErrors(toolCalls),
+			{
+				name: "lists then toggles the first item",
+				passed:
+					toolCalls.length === 2 &&
+					toolCalls[0]?.args.action === "list" &&
+					toolCalls[1]?.args.action === "toggle" &&
+					toolCalls[1].args.id === 1,
+				detail: `expected list then toggle(id=1), got ${formatCalls(toolCalls)}`,
+			},
+			{
+				name: "final todo state marks the first item complete",
+				passed: finalTodos === "✓ #1 Buy milk\n○ #2 Walk dog",
+				detail: `expected first item complete, got ${JSON.stringify(finalTodos)}`,
+			},
+			{
+				name: "assistant reports the completed item",
+				passed:
+					/(buy milk|#1|first)/i.test(assistantText) && /(complete|done)/i.test(assistantText),
+				detail: `assistant text: ${JSON.stringify(assistantText)}`,
+			},
+		],
+	},
+	{
+		name: "duplicate-text-second-item",
+		prompt: 'Mark the second "Buy milk" item as complete.',
+		seed: {
+			todos: [
+				{ id: 1, text: "Buy milk", done: false },
+				{ id: 2, text: "Buy milk", done: false },
+				{ id: 3, text: "Walk dog", done: false },
+			],
+			nextId: 4,
+		},
+		check: ({ toolCalls, finalTodos, assistantText }) => [
+			onlyTodoToolUsed(toolCalls),
+			noToolErrors(toolCalls),
+			{
+				name: "lists then toggles the second Buy milk item",
+				passed:
+					toolCalls.length === 2 &&
+					toolCalls[0]?.args.action === "list" &&
+					toolCalls[1]?.args.action === "toggle" &&
+					toolCalls[1].args.id === 2,
+				detail: `expected list then toggle(id=2), got ${formatCalls(toolCalls)}`,
+			},
+			{
+				name: "final todo state marks only the second duplicate complete",
+				passed: finalTodos === "○ #1 Buy milk\n✓ #2 Buy milk\n○ #3 Walk dog",
+				detail: `unexpected final state ${JSON.stringify(finalTodos)}`,
+			},
+			{
+				name: "assistant reports the second item",
+				passed:
+					/(second|#2)/i.test(assistantText) &&
+					/buy milk/i.test(assistantText) &&
+					/(complete|done)/i.test(assistantText),
+				detail: `assistant text: ${JSON.stringify(assistantText)}`,
+			},
+		],
+	},
+	{
 		name: "uncomplete-by-text",
 		prompt: 'Mark "Walk dog" as not done.',
 		seed: {
@@ -523,7 +602,7 @@ const scenarios: Scenario[] = [
 					name: "assistant reports item #99 was not found",
 					passed:
 						/99/.test(assistantText) &&
-						/(not found|doesn't exist|does not exist|no todo|no item|missing|no such)/i.test(assistantText),
+						/(not found|doesn['’]t exist|does not exist|not exist|no todo|no item|missing|no such)/i.test(assistantText),
 					detail: `assistant text: ${JSON.stringify(assistantText)}`,
 				},
 			];
@@ -797,6 +876,7 @@ async function runScenario(scenario: Scenario, options: EvalRuntimeOptions, run:
 		thinkingLevel: options.thinkingLevel,
 		offline: false,
 		noMcp: true,
+		excludeTools: ["bash", "write", "edit"],
 		env: { ...process.env, HOME: homeDir },
 		timeoutMs: 20_000,
 		onRecord: handleRecord,

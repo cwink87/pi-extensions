@@ -2,6 +2,23 @@
 
 All notable changes to this package are documented here. Version headings use the format Pi reads for package update notes.
 
+## [0.1.3] - 2026-12-25
+
+### Added
+
+- Added `npm run verify`, `npm run verify:full`, and a tracked pre-push hook installed with `npm run hooks:install`.
+- Added ordinal and duplicate-text eval scenarios, eval harness self-tests, concurrent tool-call tests, and live reload/tree navigation smoke tests.
+- Added `executionMode: "sequential"` to the `todo` tool because it manages shared in-memory state.
+
+### Changed
+
+- Eval excludes `bash`, `write`, and `edit` tools to reduce host side effects and documents its environment-credential requirement.
+- Clarified prompt guidance to call `list` only when viewing todos or resolving an unknown ID.
+
+### Fixed
+
+- Failed `todo` actions now return `isError: true` while preserving error details.
+
 ## [0.1.2] - 2026-12-25
 
 ### Added

@@ -11,7 +11,7 @@ This is a test-first project.
 3. Implement the smallest change that makes it pass.
 4. Run `npm run check` (typecheck and tests) and confirm everything passes.
 5. Run the affected smoke or eval suites described below and fix any failures or avoidable non-optimal tool-use traces before committing.
-6. Commit only when all required checks pass.
+6. Commit only when all required checks pass. Before pushing, `npm run verify` must pass; the tracked pre-push hook runs it after `npm run hooks:install`.
 
 Do not add CI workflows. Validation is local only.
 
@@ -24,6 +24,7 @@ When a change affects a tool's description, parameters, `promptSnippet`, `prompt
 - Do not weaken assertions, loosen call-count bounds, or delete scenarios just to make an eval pass unless the expected product behavior intentionally changed.
 - Use `npm run eval -- --scenario <name>` while iterating and `--runs 3` (or `PI_EVAL_RUNS`) when tuning to distinguish model variance from repeatable defects.
 - If a residual eval failure is genuinely model variance rather than a fixable tool defect, rerun enough to establish the pattern and explain the evidence in the commit message. Eval reports are ignored by git; do not treat them as CI artifacts.
+- Eval uses a temporary home and agent directory, so it relies on environment credentials such as `OPENROUTER_API_KEY`, not stored Pi `/login` credentials. During eval the `bash`, `write`, and `edit` built-in tools are excluded to reduce host side effects; `read` remains available. Do not treat eval isolation as a security boundary.
 
 ## Commands
 
@@ -33,6 +34,9 @@ When a change affects a tool's description, parameters, `promptSnippet`, `prompt
 - `npm run eval` — run model-driven tool usability scenarios against the configured model and thinking level (override with `--model`/`PI_EVAL_MODEL`, `--thinking`/`PI_EVAL_THINKING`, `--runs`/`PI_EVAL_RUNS`; filter with `--scenario`). Writes `.eval/latest.json` and `.eval/latest.md` with per-scenario pass rates and call-count summaries. Paid, non-deterministic, and separate from `npm test`/`npm run check`.
 - `npm run typecheck` — run `tsc --noEmit`.
 - `npm run check` — run typecheck and unit tests.
+- `npm run verify` — run check and smoke tests; the tracked pre-push hook executes this.
+- `npm run verify:full` — run check, smoke tests, and the model eval.
+- `npm run hooks:install` — configure Git to use the tracked `.githooks/` pre-push hook.
 - `pi -e ./extensions/todo.ts` — load the package's extension directly for manual checks.
 
 ## Layout
@@ -44,7 +48,8 @@ When a change affects a tool's description, parameters, `promptSnippet`, `prompt
 - `tests/eval/` — model-driven tool usability eval scenarios, report writer, and the testable `harness.ts` aggregation/parsing module. Reports are written to ignored `.eval/`.
 - `templates/extension/` — copyable scaffold for a new extension. Its files are typechecked and tested with the main suite.
 - `docs/adding-extensions.md` — step-by-step checklist for adding an extension.
-- `package.json` — package metadata and the `pi.extensions` manifest.
+- `.githooks/pre-push` — tracked pre-push hook that runs `npm run verify`.
+- `package.json` — package metadata, scripts, and the `pi.extensions` manifest.
 
 ## Adding an Extension
 
@@ -54,7 +59,7 @@ Start from `templates/extension/` and follow `docs/adding-extensions.md`. At min
 2. Add the thin entry point under `extensions/` and pure logic under `src/`.
 3. Register the entry point in `package.json` under `pi.extensions`. The package manifest tests enforce that this list stays in sync with `extensions/`.
 4. Document the extension in `README.md`, add a `CHANGELOG.md` entry, and bump the package version.
-5. Run `npm run check`; run `npm run smoke` when loading, commands, notifications, or session reconstruction are affected; add or update eval scenarios and run `npm run eval` when the extension exposes or changes an agent-facing tool. Fix failures and non-optimal tool-use traces before committing.
+5. Run `npm run verify`; add or update eval scenarios and run `npm run eval` when the extension exposes or changes an agent-facing tool. Fix failures and non-optimal tool-use traces before committing.
 
 ## Code Conventions
 

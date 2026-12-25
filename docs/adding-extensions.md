@@ -54,13 +54,14 @@ The `package manifest` tests fail if an extension file under `extensions/` is mi
 Run:
 
 ```bash
-npm run check
-npm run smoke
+npm run verify
 npm run eval
 ```
 
+`npm run verify` runs typecheck, unit tests, and smoke tests. `npm run verify:full` also runs the model eval. `npm run hooks:install` enables the tracked pre-push hook.
+
 `npm run smoke` is required when the change affects real Pi loading, command registration, `/todos`-style notifications, or session reconstruction. Update the smoke tests first if their expected behavior changes.
 
-`npm run eval` drives a real configured model and checks that it calls the tool at the right times with correct parameters, including negative triggers, implicit/multi-intent requests, multi-turn sessions, invalid IDs, and call-count efficiency. It writes reports to `.eval/latest.json` and `.eval/latest.md` with prompts, assertions, actual tool calls/results, final todo state, assistant text, usage, per-scenario pass rates, average call counts, tool metadata, and git revision/dirty state. Treat failed checks, wrong tool choices or arguments, unrelated tools, and avoidable extra or redundant calls as defects: review the raw traces, fix the tool metadata or implementation, and rerun before committing. Do not weaken assertions or delete scenarios just to make the eval pass unless the expected behavior intentionally changed. Use `--scenario <name>` for focused iterations and `--runs <n>`/`PI_EVAL_RUNS` for repeatability samples; the model and thinking level default to your configured Pi settings and can be overridden with `--model`/`PI_EVAL_MODEL` and `--thinking`/`PI_EVAL_THINKING`.
+`npm run eval` drives a real configured model and checks that it calls the tool at the right times with correct parameters, including negative triggers, implicit/multi-intent requests, multi-turn sessions, invalid IDs, duplicate/ordinal item references, and call-count efficiency. It writes reports to `.eval/latest.json` and `.eval/latest.md` with prompts, assertions, actual tool calls/results, final todo state, assistant text, usage, per-scenario pass rates, average call counts, tool metadata, and git revision/dirty state. Treat failed checks, wrong tool choices or arguments, unrelated tools, and avoidable extra or redundant calls as defects: review the raw traces, fix the tool metadata or implementation, and rerun before committing. Do not weaken assertions or delete scenarios just to make the eval pass unless the expected behavior intentionally changed. Use `--scenario <name>` for focused iterations and `--runs <n>`/`PI_EVAL_RUNS` for repeatability samples; the model and thinking level default to your configured Pi settings and can be overridden with `--model`/`PI_EVAL_MODEL` and `--thinking`/`PI_EVAL_THINKING`. Eval uses environment credentials such as `OPENROUTER_API_KEY` rather than stored Pi logins, and excludes `bash`, `write`, and `edit` tools to reduce host side effects.
 
 Do not add CI workflows. Commit with Tim Pope's style described in `AGENTS.md`.

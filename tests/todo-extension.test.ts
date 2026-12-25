@@ -8,10 +8,11 @@ type ToolDefinition = {
 	description?: string;
 	promptSnippet?: string;
 	promptGuidelines?: string[];
+	executionMode?: string;
 	execute: (
 		toolCallId: string,
 		params: { action: string; text?: string; id?: number },
-	) => Promise<{ content: Array<{ type: string; text: string }>; details: unknown }>;
+	) => Promise<{ content: Array<{ type: string; text: string }>; details: unknown; isError?: boolean }>;
 };
 
 type CommandDefinition = {
@@ -69,6 +70,7 @@ describe("todo extension", () => {
 		assert.ok(tool);
 		assert.ok(typeof tool.description === "string");
 		assert.match(tool.description, /todo/i);
+		assert.equal(tool.executionMode, "sequential");
 		assert.equal(typeof tool.promptSnippet, "string");
 		assert.ok(tool.promptSnippet && tool.promptSnippet.length > 0);
 		assert.ok(Array.isArray(tool.promptGuidelines) && tool.promptGuidelines.length > 0);
@@ -120,6 +122,18 @@ describe("todo extension", () => {
 		assert.equal(notifications.at(-1), "○ #1 Buy milk\n○ #2 Walk dog");
 	});
 
+	it("marks failed actions as tool errors", async () => {
+		const { tools } = setup();
+		const tool = tools.get("todo");
+		assert.ok(tool);
+
+		const missingText = await tool.execute("1", { action: "add" });
+		assert.equal(missingText.isError, true);
+
+		const missingItem = await tool.execute("2", { action: "toggle", id: 99 });
+		assert.equal(missingItem.isError, true);
+	});
+
 	it("rejects whitespace-only todo text through the tool", async () => {
 		const { tools, commands, notifications, ctx } = setup();
 		const tool = tools.get("todo");
@@ -129,6 +143,7 @@ describe("todo extension", () => {
 
 		const result = await tool.execute("1", { action: "add", text: "   " });
 		assert.equal(result.content[0]?.text, "Error: text required");
+		assert.equal(result.isError, true);
 
 		await command.handler("", ctx);
 		assert.equal(notifications.at(-1), "No todos");

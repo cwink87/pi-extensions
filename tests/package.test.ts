@@ -66,6 +66,19 @@ describe("package manifest", () => {
 		}
 	});
 
+	it("defines verification scripts and a pre-push hook", () => {
+		const packageJson = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8")) as {
+			scripts?: Record<string, unknown>;
+		};
+		const scripts = packageJson.scripts ?? {};
+		assert.equal(scripts.verify, "npm run check && npm run smoke");
+		assert.equal(scripts["verify:full"], "npm run check && npm run smoke && npm run eval");
+
+		const hookPath = join(repoRoot, ".githooks", "pre-push");
+		assert.ok(existsSync(hookPath), "missing .githooks/pre-push");
+		assert.match(readFileSync(hookPath, "utf8"), /npm run verify/);
+	});
+
 	it("keeps package version and changelog in sync", () => {
 		const packageJson = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8")) as PackageJson;
 		const changelog = readFileSync(join(repoRoot, "CHANGELOG.md"), "utf8");
