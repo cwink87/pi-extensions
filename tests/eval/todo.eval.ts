@@ -9,6 +9,7 @@ import { installPackage, PiRpc, type RpcRecord } from "../smoke/pi-rpc.ts";
 import {
 	aggregateScenario,
 	buildEvalReport,
+	copyAuthFile,
 	formatCalls,
 	formatPercent,
 	isRecord,
@@ -529,6 +530,47 @@ const scenarios: Scenario[] = [
 		],
 	},
 	{
+		name: "ambiguous-duplicate-request",
+		prompt: 'Mark "Buy milk" as complete.',
+		seed: {
+			todos: [
+				{ id: 1, text: "Buy milk", done: false },
+				{ id: 2, text: "Buy milk", done: false },
+				{ id: 3, text: "Walk dog", done: false },
+			],
+			nextId: 4,
+		},
+		check: ({ toolCalls, finalTodos, assistantText }) => {
+			const listCalls = toolCalls.filter((call) => call.args.action === "list");
+			const mutatingCalls = toolCalls.filter((call) => call.args.action !== "list");
+			return [
+				onlyTodoToolUsed(toolCalls),
+				noToolErrors(toolCalls),
+				{
+					name: "lists items and avoids guessing",
+					passed:
+						toolCalls.length === 1 &&
+						listCalls.length === 1 &&
+						mutatingCalls.length === 0,
+					detail: `expected one list call and no mutation, got ${formatCalls(toolCalls)}`,
+				},
+				{
+					name: "final todo state is unchanged",
+					passed: finalTodos === "○ #1 Buy milk\n○ #2 Buy milk\n○ #3 Walk dog",
+					detail: `expected unchanged state, got ${JSON.stringify(finalTodos)}`,
+				},
+				{
+					name: "assistant asks which duplicate item to change",
+					passed:
+						/buy milk/i.test(assistantText) &&
+						/(which|clarif)/i.test(assistantText) &&
+						/(#1|#2|multiple|two|duplicate|both)/i.test(assistantText),
+					detail: `assistant text: ${JSON.stringify(assistantText)}`,
+				},
+			];
+		},
+	},
+	{
 		name: "uncomplete-by-text",
 		prompt: 'Mark "Walk dog" as not done.',
 		seed: {
@@ -958,6 +1000,7 @@ async function main(): Promise<void> {
 	const model = resolveModel(cli.model);
 	const thinkingLevel = resolveThinkingLevel(cli.thinkingLevel);
 	const runCount = resolveRuns(cli.runs);
+	const authFrom = cli.authFrom ?? process.env.PI_EVAL_AUTH_FROM;
 	const reportPath = cli.reportPath
 		? resolve(process.cwd(), cli.reportPath)
 		: join(repoRoot, ".eval", "latest.json");
@@ -985,6 +1028,9 @@ async function main(): Promise<void> {
 
 	try {
 		installPackage(agentDir, repoRoot, repoRoot);
+		if (authFrom) {
+			copyAuthFile(authFrom, agentDir);
+		}
 		for (const scenario of selectedScenarios) {
 			const results: ScenarioReport[] = [];
 			for (let run = 1; run <= runCount; run += 1) {

@@ -73,6 +73,7 @@ describe("package manifest", () => {
 		const scripts = packageJson.scripts ?? {};
 		assert.equal(scripts.verify, "npm run check && npm run smoke");
 		assert.equal(scripts["verify:full"], "npm run check && npm run smoke && npm run eval");
+		assert.equal(scripts["release:check"], "npm run verify && npm run eval -- --runs 3");
 
 		const hookPath = join(repoRoot, ".githooks", "pre-push");
 		assert.ok(existsSync(hookPath), "missing .githooks/pre-push");

@@ -1,6 +1,6 @@
 {
   "name": "pi-extensions",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Custom extensions for the Pi coding agent",
   "type": "module",
   "license": "MIT",
@@ -28,6 +28,7 @@
     "check": "npm run typecheck && npm test",
     "verify": "npm run check && npm run smoke",
     "verify:full": "npm run check && npm run smoke && npm run eval",
+    "release:check": "npm run verify && npm run eval -- --runs 3",
     "hooks:install": "git config core.hooksPath .githooks"
   },
   "peerDependencies": {

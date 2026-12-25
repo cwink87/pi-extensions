@@ -2,6 +2,18 @@
 
 All notable changes to this package are documented here. Version headings use the format Pi reads for package update notes.
 
+## [0.1.4] - 2026-12-25
+
+### Added
+
+- Added an ambiguous duplicate-item eval scenario and a prompt guideline to ask which matching item to change instead of guessing.
+- Added `--auth-from`/`PI_EVAL_AUTH_FROM` support for copying stored `auth.json` credentials into the temporary eval agent directory.
+- Added `npm run release:check` and `docs/releasing.md` for repeatable release validation and tagging.
+
+### Changed
+
+- Eval documentation now covers stored-auth input and release checks.
+
 ## [0.1.3] - 2026-12-25
 
 ### Added

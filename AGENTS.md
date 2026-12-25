@@ -24,7 +24,7 @@ When a change affects a tool's description, parameters, `promptSnippet`, `prompt
 - Do not weaken assertions, loosen call-count bounds, or delete scenarios just to make an eval pass unless the expected product behavior intentionally changed.
 - Use `npm run eval -- --scenario <name>` while iterating and `--runs 3` (or `PI_EVAL_RUNS`) when tuning to distinguish model variance from repeatable defects.
 - If a residual eval failure is genuinely model variance rather than a fixable tool defect, rerun enough to establish the pattern and explain the evidence in the commit message. Eval reports are ignored by git; do not treat them as CI artifacts.
-- Eval uses a temporary home and agent directory, so it relies on environment credentials such as `OPENROUTER_API_KEY`, not stored Pi `/login` credentials. During eval the `bash`, `write`, and `edit` built-in tools are excluded to reduce host side effects; `read` remains available. Do not treat eval isolation as a security boundary.
+- Eval uses a temporary home and agent directory, so by default it relies on environment credentials such as `OPENROUTER_API_KEY`. To use stored Pi credentials, pass `--auth-from <agent-dir-or-auth.json>` or set `PI_EVAL_AUTH_FROM`; the file is copied into the temporary agent directory with private permissions and removed with it. During eval the `bash`, `write`, and `edit` built-in tools are excluded to reduce host side effects; `read` remains available. Do not treat eval isolation as a security boundary.
 
 ## Commands
 
@@ -36,6 +36,7 @@ When a change affects a tool's description, parameters, `promptSnippet`, `prompt
 - `npm run check` — run typecheck and unit tests.
 - `npm run verify` — run check and smoke tests; the tracked pre-push hook executes this.
 - `npm run verify:full` — run check, smoke tests, and the model eval.
+- `npm run release:check` — run verify and the model eval with `--runs 3` for release repeatability.
 - `npm run hooks:install` — configure Git to use the tracked `.githooks/` pre-push hook.
 - `pi -e ./extensions/todo.ts` — load the package's extension directly for manual checks.
 
@@ -48,6 +49,7 @@ When a change affects a tool's description, parameters, `promptSnippet`, `prompt
 - `tests/eval/` — model-driven tool usability eval scenarios, report writer, and the testable `harness.ts` aggregation/parsing module. Reports are written to ignored `.eval/`.
 - `templates/extension/` — copyable scaffold for a new extension. Its files are typechecked and tested with the main suite.
 - `docs/adding-extensions.md` — step-by-step checklist for adding an extension.
+- `docs/releasing.md` — release verification, tagging, and install-check checklist.
 - `.githooks/pre-push` — tracked pre-push hook that runs `npm run verify`.
 - `package.json` — package metadata, scripts, and the `pi.extensions` manifest.
 
@@ -99,6 +101,7 @@ node:test unit tests.
 - Keep `package.json` and `CHANGELOG.md` in sync. Bump the version when a user-facing package change ships, and add the matching entry to `CHANGELOG.md` before committing. Repository-only test, docs, or template changes do not require a version bump until they ship.
 - Put the newest version first using a Pi-compatible heading: `## [x.y.z] - YYYY-MM-DD`.
 - Group entries under `### Added`, `### Changed`, and `### Fixed` as appropriate.
+- Follow `docs/releasing.md` before tagging: run `npm run release:check`, review the repeatability report, push `main`, then push the annotated version tag.
 
 ## Repository State
 

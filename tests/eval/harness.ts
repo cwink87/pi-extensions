@@ -1,9 +1,13 @@
+import { chmodSync, copyFileSync, existsSync, statSync } from "node:fs";
+import { join } from "node:path";
+
 export interface CliOptions {
 	scenario?: string;
 	model?: string;
 	thinkingLevel?: string;
 	reportPath?: string;
 	runs?: number;
+	authFrom?: string;
 }
 
 export interface SeedTodo {
@@ -140,7 +144,8 @@ export function parseArgs(argv: string[]): CliOptions {
 			arg === "--model" ||
 			arg === "--thinking" ||
 			arg === "--report" ||
-			arg === "--runs"
+			arg === "--runs" ||
+			arg === "--auth-from"
 		) {
 			if (!value) {
 				throw new Error(`Missing value for ${arg}`);
@@ -150,6 +155,7 @@ export function parseArgs(argv: string[]): CliOptions {
 			if (arg === "--model") options.model = value;
 			if (arg === "--thinking") options.thinkingLevel = value;
 			if (arg === "--report") options.reportPath = value;
+			if (arg === "--auth-from") options.authFrom = value;
 			if (arg === "--runs") {
 				const runs = parsePositiveInt(value, "--runs");
 				options.runs = runs;
@@ -176,6 +182,19 @@ function parsePositiveInt(value: string, label: string): number {
 		throw new Error(`${label} must be a positive integer, got ${JSON.stringify(value)}`);
 	}
 	return parsed;
+}
+
+export function copyAuthFile(authFrom: string, agentDir: string): void {
+	if (!existsSync(authFrom)) {
+		throw new Error(`Auth path does not exist: ${authFrom}`);
+	}
+	const source = statSync(authFrom).isDirectory() ? join(authFrom, "auth.json") : authFrom;
+	if (!existsSync(source)) {
+		throw new Error(`Auth file not found: ${source}`);
+	}
+	const destination = join(agentDir, "auth.json");
+	copyFileSync(source, destination);
+	chmodSync(destination, 0o600);
 }
 
 export function formatCalls(calls: ToolCall[]): string {

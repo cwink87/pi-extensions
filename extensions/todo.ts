@@ -39,6 +39,7 @@ export default function (pi: ExtensionAPI) {
 			'Use the todo tool with action "list" to find item IDs before calling toggle when an item ID is not already known.',
 			"Do not use the todo tool for unrelated questions or tasks, and do not store the user's todo list in files when the todo tool can handle the request.",
 			"Call the todo tool's list action only when the user asks to view todos or when you need an existing item's ID; do not list before adding new items or to verify an add, toggle, or clear.",
+			"If multiple todo items match the user's reference and no ID or ordinal is given, use the todo tool's list action and ask which item to change instead of guessing.",
 		],
 		parameters: TodoParams,
 		executionMode: "sequential",

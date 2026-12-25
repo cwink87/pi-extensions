@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { dirname, resolve } from "node:path";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	aggregateScenario,
 	buildEvalReport,
+	copyAuthFile,
 	formatPercent,
 	parseArgs,
 	renderMarkdown,
@@ -55,6 +58,8 @@ describe("eval CLI parsing", () => {
 			"out.json",
 			"--runs",
 			"3",
+			"--auth-from",
+			"/tmp/agent",
 		]);
 		assert.deepEqual(options, {
 			scenario: "toggle-by-text",
@@ -62,6 +67,7 @@ describe("eval CLI parsing", () => {
 			thinkingLevel: "high",
 			reportPath: "out.json",
 			runs: 3,
+			authFrom: "/tmp/agent",
 		});
 	});
 
@@ -79,6 +85,34 @@ describe("eval CLI parsing", () => {
 		assert.equal(resolveRuns(4, "2"), 4);
 		assert.throws(() => resolveRuns(undefined, "0"), /PI_EVAL_RUNS must be a positive integer/);
 		assert.throws(() => resolveRuns(undefined, "nope"), /PI_EVAL_RUNS must be a positive integer/);
+	});
+
+	it("copies stored auth.json from a directory or file with private permissions", () => {
+		const root = mkdtempSync(join(tmpdir(), "pi-eval-auth-test-"));
+		const sourceDir = join(root, "source");
+		const agentDir = join(root, "agent");
+		try {
+			mkdirSync(sourceDir, { recursive: true });
+			mkdirSync(agentDir, { recursive: true });
+			const authPath = join(sourceDir, "auth.json");
+			writeFileSync(authPath, '{"provider":{"key":"secret"}}\n');
+
+			copyAuthFile(sourceDir, agentDir);
+			assert.equal(readFileSync(join(agentDir, "auth.json"), "utf8"), '{"provider":{"key":"secret"}}\n');
+			assert.equal(statSync(join(agentDir, "auth.json")).mode & 0o777, 0o600);
+
+			const secondAgentDir = join(root, "agent2");
+			mkdirSync(secondAgentDir, { recursive: true });
+			copyAuthFile(authPath, secondAgentDir);
+			assert.equal(readFileSync(join(secondAgentDir, "auth.json"), "utf8"), '{"provider":{"key":"secret"}}\n');
+
+			assert.throws(() => copyAuthFile(join(root, "missing"), agentDir), /Auth path does not exist/);
+			const emptyDir = join(root, "empty");
+			mkdirSync(emptyDir, { recursive: true });
+			assert.throws(() => copyAuthFile(emptyDir, agentDir), /Auth file not found/);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
 	});
 });
 
