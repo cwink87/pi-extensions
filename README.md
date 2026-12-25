@@ -50,6 +50,8 @@ npm run smoke
 
 They require `pi` on `PATH` (or set `PI_BIN` to the binary path) and verify extension loading, `/todos` notifications, and session-branch reconstruction.
 
+To add a new extension, start from `templates/extension/` and follow [docs/adding-extensions.md](docs/adding-extensions.md).
+
 See [AGENTS.md](AGENTS.md) for the workflow conventions used by AI coding agents working in this repository.
 
 ## License

@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+interface PackageJson {
+	pi?: {
+		extensions?: unknown;
+	};
+}
+
+function readManifest(): string[] {
+	const packageJson = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8")) as PackageJson;
+	const extensions = packageJson.pi?.extensions;
+	assert.ok(Array.isArray(extensions), "package.json pi.extensions must be an array");
+	assert.ok(
+		extensions.every((entry): entry is string => typeof entry === "string"),
+		"package.json pi.extensions must contain only strings",
+	);
+	return extensions;
+}
+
+function normalizeManifestPath(entry: string): string {
+	return entry.replaceAll("\\", "/").replace(/^\.\//, "");
+}
+
+function listExtensionFiles(directory: string): string[] {
+	const files: string[] = [];
+	for (const entry of readdirSync(directory, { withFileTypes: true })) {
+		const fullPath = join(directory, entry.name);
+		if (entry.isDirectory()) {
+			files.push(...listExtensionFiles(fullPath));
+		} else if (entry.isFile() && entry.name.endsWith(".ts")) {
+			files.push(relative(repoRoot, fullPath).split(sep).join("/"));
+		}
+	}
+	return files;
+}
+
+describe("package manifest", () => {
+	it("lists unique extension paths that exist", () => {
+		const extensions = readManifest();
+		const normalized = extensions.map(normalizeManifestPath);
+
+		assert.equal(new Set(normalized).size, normalized.length, "pi.extensions contains duplicate paths");
+		for (const [index, entry] of extensions.entries()) {
+			const path = normalized[index];
+			assert.ok(path, `invalid manifest entry: ${entry}`);
+			assert.ok(existsSync(join(repoRoot, path)), `pi.extensions entry does not exist: ${entry}`);
+		}
+	});
+
+	it("registers every TypeScript file under extensions/", () => {
+		const registered = new Set(readManifest().map(normalizeManifestPath));
+		const files = listExtensionFiles(join(repoRoot, "extensions"));
+
+		for (const file of files) {
+			assert.ok(
+				registered.has(file),
+				`extension file is missing from package.json pi.extensions: ./${file}`,
+			);
+		}
+	});
+});

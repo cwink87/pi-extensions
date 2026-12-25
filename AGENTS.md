@@ -31,7 +31,19 @@ When a change affects real Pi loading, command registration, `/todos` notificati
 - `src/` — pure, testable logic that does not import Pi runtime APIs.
 - `tests/` — `node:test` unit tests.
 - `tests/smoke/` — real-Pi RPC smoke tests and the `pi-rpc.ts` JSONL client helper.
+- `templates/extension/` — copyable scaffold for a new extension. Its files are typechecked and tested with the main suite.
+- `docs/adding-extensions.md` — step-by-step checklist for adding an extension.
 - `package.json` — package metadata and the `pi.extensions` manifest.
+
+## Adding an Extension
+
+Start from `templates/extension/` and follow `docs/adding-extensions.md`. At minimum:
+
+1. Write failing tests under `tests/` before implementing behavior.
+2. Add the thin entry point under `extensions/` and pure logic under `src/`.
+3. Register the entry point in `package.json` under `pi.extensions`. The package manifest tests enforce that this list stays in sync with `extensions/`.
+4. Document the extension in `README.md`, add a `CHANGELOG.md` entry, and bump the package version.
+5. Run `npm run check`; run `npm run smoke` when loading, commands, notifications, or session reconstruction are affected.
 
 ## Code Conventions
 
@@ -40,6 +52,7 @@ When a change affects real Pi loading, command registration, `/todos` notificati
 - Put host-provided packages (`@earendil-works/pi-ai`, `@earendil-works/pi-coding-agent`, `@earendil-works/pi-tui`, `typebox`) in `peerDependencies` only. Never move them to `dependencies`.
 - Keep behavior out of extension glue where possible. Pure state transformations and formatting belong in `src/` so they can be tested without a Pi runtime.
 - Add unit tests for every new tool action, command behavior, edge case, and state reconstruction path. Use `node:test`, `node:assert/strict`, and fakes for `ExtensionAPI`/`ExtensionContext` for fast tests. Use `tests/smoke/` for the real Pi RPC harness; keep smoke tests deterministic and model-free, using crafted session fixtures for reconstruction paths.
+- Keep the scaffold in `templates/extension/` in sync with the established pattern. It is included in typechecking and tests.
 - Preserve session-branch semantics: todo state must be reconstructed from tool result details on the active branch, not from external files.
 
 ## Commit Messages
@@ -67,7 +80,7 @@ node:test unit tests.
 
 ## Versioning and Changelog
 
-- Keep `package.json` and `CHANGELOG.md` in sync. Bump the version when the package changes, and add the matching entry to `CHANGELOG.md` before committing.
+- Keep `package.json` and `CHANGELOG.md` in sync. Bump the version when a user-facing package change ships, and add the matching entry to `CHANGELOG.md` before committing. Repository-only test, docs, or template changes do not require a version bump until they ship.
 - Put the newest version first using a Pi-compatible heading: `## [x.y.z] - YYYY-MM-DD`.
 - Group entries under `### Added`, `### Changed`, and `### Fixed` as appropriate.
 

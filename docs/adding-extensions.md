@@ -1,0 +1,56 @@
+# Adding an Extension
+
+Use this checklist for every new extension in this package. Start from the scaffold in [`templates/extension/`](../templates/extension/README.md).
+
+## 1. Choose the layout
+
+- `extensions/<name>.ts` — Pi entry point. Keep it thin: register tools, commands, and event handlers, then delegate behavior.
+- `src/<name>.ts` — pure logic and types. Do not import Pi runtime APIs here.
+- `tests/<name>.test.ts` — `node:test` tests for the pure logic and extension wiring.
+
+Use `.ts` extensions on relative imports so Node and Pi resolve them consistently.
+
+## 2. Write the tests first
+
+1. Create or update tests for the new behavior.
+2. Run `npm test` and confirm the new tests fail for the expected reason.
+3. Implement the smallest change that makes them pass.
+4. Add edge-case tests for invalid input, empty state, and session reconstruction paths where relevant.
+
+Use `node:assert/strict` and fakes for `ExtensionAPI`/`ExtensionContext` in unit tests. Use `tests/smoke/` for deterministic real-Pi RPC coverage when the extension affects loading, commands, notifications, or session state.
+
+## 3. Register the extension
+
+Add the entry point to `package.json`:
+
+```json
+{
+  "pi": {
+    "extensions": [
+      "./extensions/todo.ts",
+      "./extensions/<name>.ts"
+    ]
+  }
+}
+```
+
+The `package manifest` tests fail if an extension file under `extensions/` is missing from this list or if a listed path does not exist.
+
+## 4. Document the extension
+
+- Add a section to `README.md` describing the tool, command, and any notable behavior.
+- Add an entry to `CHANGELOG.md` in Pi's version heading format and bump `package.json`'s version.
+- Keep host-provided packages (`@earendil-works/pi-*`, `typebox`) in `peerDependencies` only.
+
+## 5. Validate
+
+Run:
+
+```bash
+npm run check
+npm run smoke
+```
+
+`npm run smoke` is required when the change affects real Pi loading, command registration, `/todos`-style notifications, or session reconstruction. Update the smoke tests first if their expected behavior changes.
+
+Do not add CI workflows. Commit with Tim Pope's style described in `AGENTS.md`.
